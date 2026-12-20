@@ -1,4 +1,4 @@
-// سفينة وطني — نقطة الدخول
+// سفينة الدول — نقطة الدخول
 import './ui/style.css';
 import { Game } from './game/game.js';
 

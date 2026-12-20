@@ -325,7 +325,7 @@
 .certicon{font-size:52px;width:86px;height:86px;line-height:86px;margin:0 auto;border-radius:50%;background:radial-gradient(circle at 38% 32%,#fff,#fcf5e3 60%,#f3dfb0);border:3px solid #f0ad2e;box-shadow:0 0 0 5px #e3f6f3,0 0 0 7px #1fa5a0}
 .certfoot{display:flex;justify-content:space-between;gap:16px;margin-top:22px;font-weight:800;color:#0e5e66;flex-wrap:wrap;border-top:2px solid #8fd9d2;padding-top:14px}
 
-/* ═════════════ سفينة وطني: طابع الخريطة البحرية القديمة ═════════════ */
+/* ═════════════ سفينة الدول: طابع الخريطة البحرية القديمة ═════════════ */
 .glass{background:
   repeating-linear-gradient(0deg,rgba(253,246,227,.035) 0 1px,transparent 1px 36px),
   repeating-linear-gradient(90deg,rgba(253,246,227,.035) 0 1px,transparent 1px 36px),
@@ -392,3 +392,4 @@
   #hud.touch #minimap{top:calc(var(--tb,86px) + 40px);width:96px;height:96px}
   #toasts{bottom:36%}
 }
+.lightsoon{font-size:11px;font-weight:700;opacity:.8;margin-inline-start:6px;align-self:center}

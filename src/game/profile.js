@@ -40,7 +40,7 @@ export function teacherLabel(setup) {
 }
 
 export function heroWord(kind) { return kind === 'girl' ? 'بطلة' : 'بطل'; }
-export function heroTitle(kind) { return kind === 'girl' ? 'ربّانة الوطن' : 'ربّان الوطن'; }
+export function heroTitle(kind) { return kind === 'girl' ? 'ربّانة الدول' : 'ربّان الدول'; }
 export function wellDone(kind) { return kind === 'girl' ? 'أحسنتِ' : 'أحسنتَ'; }
 
 /** معاملات رابط التخصيص: curriculum, grade, school, teacher, tt=m|f, kind=boy|girl */

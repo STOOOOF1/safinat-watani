@@ -1,15 +1,32 @@
 import * as THREE from 'three';
 import { Stage } from './stage.js';
 import { T, DIRS, COMPASS, LANDMARKS, LANDMARK_COUNT, CITIES, CITIZEN, CITIZEN_COUNT, TERRAIN, TERRAIN_COUNT, BAGS, FARM, gx } from './content.js';
-import { GRID, ISLAND, STAGE_SITES, WASAT } from '../world/layout.js';
+import { GRID, ISLAND, STAGE_SITES, WASAT, POI } from '../world/layout.js';
 import { shuffle, toAr } from '../core/utils.js';
 import { Builder, MAT } from '../core/builder.js';
 
 const GOLD = 0xffd45a, GREEN = 0x5fd68a, CORAL = 0xe9735b, WHITE = 0xffffff;
-const W = ISLAND.wasat;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** موضع على حلقة حول جزيرة الوسط (a: 0 جنوب، π/2 شرق، π شمال). */
-const ring = (a, R = 104) => ({ x: W.x + Math.sin(a) * R, z: W.z + Math.cos(a) * R });
+/** مسار نقاط على الماء يبدأ قرب (cx,cz) ويسير موازيًا للساحل على بعد آمن منه. */
+function waterTrail(world, cx, cz, n, { r0 = 30, step = 22, clear = 10 } = {}) {
+  const out = []; let px = cx, pz = cz, dir = null;
+  for (let i = 0; i < n; i++) {
+    let best = null, bs = -Infinity;
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2, R = i === 0 ? r0 : step;
+      const x = px + Math.sin(a) * R, z = pz + Math.cos(a) * R;
+      const c = world.countryAt(x, z); if (!c || c.land || c.coast > -clear) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < step * 0.8)) continue;
+      if (i > 0 && Math.hypot(x - cx, z - cz) < r0 * 0.8) continue;
+      const score = (dir === null ? 0 : Math.cos(a - dir) * 10) - Math.abs(c.coast + 22) * 0.25;
+      if (score > bs) { bs = score; best = { x, z, a }; }
+    }
+    if (!best) break;
+    out.push(best); px = best.x; pz = best.z; dir = best.a;
+  }
+  return out;
+}
 
 // ═══════════════ ١) البوصلة والاتجاهات ═══════════════
 export class CompassStage extends Stage {
@@ -183,22 +200,22 @@ export class CapitalStage extends Stage {
   }
   async run() {
     const P = this.player;
-    const look = new THREE.Vector3(WASAT.riyadh.x, 10, WASAT.riyadh.z);
-    this.cine([new THREE.Vector3(120, 50, -60), new THREE.Vector3(70, 34, -100)], look, 6, { hold: true });
+    const R = WASAT.riyadh, S0 = STAGE_SITES.wasat_capital;
+    this.cine([V(S0.x, 40, S0.z), V((S0.x + R.x) / 2, 70, (S0.z + R.z) / 2), V(R.x + 34, 38, R.z + 30)], V(R.x, 10, R.z), 8, { hold: true });
     await this.say(T.capital.intro);
     this.g.endCine();
 
     // أ) بطاقات المعالم العائمة
     const n = LANDMARK_COUNT[this.diff];
     const cards = shuffle(LANDMARKS).slice(0, n);
-    const a0 = Math.atan2(STAGE_SITES.wasat_capital.x - W.x, STAGE_SITES.wasat_capital.z - W.z);
+    const trail = waterTrail(this.g.world, P.pos.x, P.pos.z, n);
     const orbs = cards.map((c, i) => {
-      const p = ring(a0 + 0.3 * (i + 1), 104);
+      const p = trail[i] || { x: P.pos.x + 20 * (i + 1), z: P.pos.z };
       return this.orb(p.x, 3.2, p.z, GOLD, '🃏 ' + c.t, { card: c }, 1.1, { size: 44, scale: 2.2 });
     });
     let got = 0;
     this.counter(`بطاقات المعالم ${toAr(0)} / ${toAr(n)}`);
-    this.objective(gx('{أبحر|أبحري} إلى بطاقات المعالم الذهبية {واجمعها|واجمعيها}', P.kind), 'اتبع الساحل شمالًا');
+    this.objective(gx('{أبحر|أبحري} إلى بطاقات المعالم الذهبية {واجمعها|واجمعيها}', P.kind), 'اتبع السهم الذهبي');
     await this.until(() => {
       const next = orbs.find((o) => o.parent);
       this.g.navTarget = next ? { x: next.position.x, z: next.position.z } : null;
@@ -240,9 +257,10 @@ export class NajdStage extends Stage {
   }
   async run() {
     const P = this.player;
-    // جولة جوية على تضاريس الجزيرة
-    const pts = [new THREE.Vector3(-120, 40, -120), new THREE.Vector3(-70, 36, -170), new THREE.Vector3(10, 42, -190), new THREE.Vector3(70, 40, -150)];
-    this.cine(pts, new THREE.Vector3(0, 6, -145), 14, { hold: true });
+    // جولة جوية فوق نجد: من المدينة المنورة إلى القصيم ثم جبال طويق والرياض فالدهناء
+    const Q = WASAT.qassim, Tw = WASAT.tuwaiq, D = WASAT.dahna, M = POI.madinah;
+    const pts = [V(M.x + 10, 60, M.z + 10), V(Q.x - 20, 55, Q.z + 40), V(Tw.x - 40, 52, Tw.z + 20), V(D.x - 10, 50, D.z + 40)];
+    this.cine(pts, V(Q.x, 8, Q.z), 16, { hold: true, lookTo: V(Tw.x + 30, 8, Tw.z) });
     await this.say(T.najd.intro);
     this.g.endCine();
 
@@ -268,13 +286,14 @@ export class NajdStage extends Stage {
     await this.say(T.najd.farm);
     const [ng, nb] = FARM.counts[this.diff];
     const items = shuffle([...shuffle(FARM.good).slice(0, ng).map((t) => ({ t, ok: true })), ...shuffle(FARM.bad).slice(0, nb).map((t) => ({ t, ok: false }))]);
+    const trail = waterTrail(this.g.world, P.pos.x, P.pos.z, items.length, { step: 18 });
     const orbs = items.map((it, i) => {
-      const p = ring(Math.PI + 0.18 + i * (1.05 / Math.max(1, items.length - 1)), 104);
+      const p = trail[i] || { x: P.pos.x - 18 * (i + 1), z: P.pos.z };
       return this.orb(p.x, 3, p.z, GOLD, it.t, { it }, 1, { size: 46, scale: 2.2 });
     });
     let got = 0;
     this.counter(`إنتاج المزارع ${toAr(0)} / ${toAr(ng)}`);
-    this.objective(gx('{اجمع|اجمعي} ما تنتجه مزارع القصيم فقط', P.kind), 'أبحر شمالًا على طول الساحل الغربي');
+    this.objective(gx('{اجمع|اجمعي} ما تنتجه مزارع القصيم فقط', P.kind), 'اتبع السهم الذهبي، وتجنّب ما ليس من إنتاجها');
     await this.until(() => {
       const next = orbs.find((o) => o.parent && o.userData.it.ok);
       this.g.navTarget = next ? { x: next.position.x, z: next.position.z } : null;
@@ -306,7 +325,7 @@ export class IslandTestStage extends Stage {
     this.start = { x: s.x, z: s.z - 4, yaw: 0 };
   }
   async run() {
-    const L = W.light, lh = this.g.world.lighthouses.wasat;
+    const L = ISLAND.sa.light, lh = this.g.world.lighthouses.sa;
     this.cine([new THREE.Vector3(L.x + 30, lh.top + 6, L.z - 40), new THREE.Vector3(L.x + 14, lh.top + 2, L.z - 30)], new THREE.Vector3(L.x, lh.top, L.z), 5, { hold: true });
     await this.say(T.test.intro);
     this.g.endCine();

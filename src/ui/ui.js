@@ -25,7 +25,7 @@ const TEMPLATE = `
   <div id="topbar">
     <div id="progress" title="تقدّمك">
       <div class="prow"><span class="plabel">${PACK.progressGroups[0].label}</span><span class="chips" id="chips-g1"></span></div>
-      <div class="prow"><span class="plabel">المنارات</span><span class="chips" id="chips-lights">${ISLANDS.map((I) => `<span class="chipc light" data-isl="${I.id}" title="${I.name}${I.open ? '' : ' — قريبًا'}">🗼</span>`).join('')}</span></div>
+      <div class="prow"><span class="plabel">المنارات</span><span class="chips" id="chips-lights"><span class="chipc light" data-isl="sa" title="منارة المملكة">🗼</span><span class="lightsoon" title="${ISLANDS.filter((I) => !I.open).map((I) => I.short).join('، ')} — قريبًا">+${toAr(ISLANDS.length - 1)} قريبًا</span></span></div>
       <div id="starcount"></div>
     </div>
     <div id="objective" class="empty"><div class="ot"></div><div class="os"></div></div>
@@ -192,34 +192,36 @@ export class UI {
       c.classList.toggle('on', !!s.stars[id]); c.classList.toggle('next', id === next);
       total += s.stars[id] || 0;
     }
-    for (const I of ISLANDS) {
-      const c = this.root.querySelector(`.chipc.light[data-isl="${I.id}"]`);
-      if (c) { c.classList.toggle('on', this.g.world ? this.g.world.lighthouses[I.id].lit : false); c.classList.toggle('soon', !I.open); }
-    }
+    const lc = this.root.querySelector('.chipc.light[data-isl="sa"]');
+    if (lc) lc.classList.toggle('on', this.g.world ? this.g.world.lighthouses.sa.lit : false);
     $('#starcount').innerHTML = `⭐ ${toAr(total)} / ${toAr(STAGE_ORDER.length * 3)} &nbsp; ✉️ ${toAr(s.pearls.length)} / ${toAr(PEARLS.length)}`;
     $('#hudbtns [data-act="sound"]').textContent = s.sound ? '🔊' : '🔇';
   }
   drawMinimap() {
-    const g = this.mm, S = 168, game = this.g;
-    g.clearRect(0, 0, S, S);
-    g.drawImage(game.world.mapCanvas, 0, 0, S, S);
+    const g = this.mm, S = 168, game = this.g, mc = game.world.mapCanvas, MP = mc.width;
+    const pl = game.player, VIEW = 0.22; // جزء الخريطة الظاهر حول السفينة
+    const [cu, cv] = worldToMap(pl.pos.x, pl.pos.z);
+    const u0 = cu - VIEW / 2, v0 = cv - VIEW / 2;
+    const tr = (u, v) => [(u - u0) / VIEW, (v - v0) / VIEW];
+    g.fillStyle = '#4f86a0'; g.fillRect(0, 0, S, S);
+    g.drawImage(mc, u0 * MP, v0 * MP, VIEW * MP, VIEW * MP, 0, 0, S, S);
     const next = game.nextStageId();
     for (const id of STAGE_ORDER) {
-      const p = STAGE_SITES[id]; const [u, v] = worldToMap(p.x, p.z);
+      const p = STAGE_SITES[id]; const [u, v] = tr(...worldToMap(p.x, p.z));
       g.beginPath(); g.arc(u * S, v * S, id === next ? 5 : 3.5, 0, 7);
       g.fillStyle = game.save.stars[id] ? '#3ecf7a' : id === next ? '#ffd45a' : '#9aa3b5';
       g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0b1b3a'; g.stroke();
     }
     for (const I of ISLANDS) {
-      const [u, v] = worldToMap(I.light.x, I.light.z);
+      const [u, v] = tr(...worldToMap(I.light.x, I.light.z));
       g.beginPath(); g.arc(u * S, v * S, 3, 0, 7); g.fillStyle = game.world.lighthouses[I.id].lit ? '#ffd45a' : '#5a4a32'; g.fill();
     }
     if (game.navTarget) {
-      const [u, v] = worldToMap(game.navTarget.x, game.navTarget.z);
+      const [u, v] = tr(...worldToMap(game.navTarget.x, game.navTarget.z));
       g.beginPath(); g.arc(u * S, v * S, 7 + Math.sin(performance.now() / 200) * 2, 0, 7);
       g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
     }
-    const pl = game.player, [pu, pv] = worldToMap(pl.pos.x, pl.pos.z);
+    const [pu, pv] = [0.5, 0.5];
     g.save(); g.translate(pu * S, pv * S); g.rotate(Math.PI - pl.yaw);
     g.beginPath(); g.moveTo(0, -8); g.lineTo(6, 6); g.lineTo(0, 2.5); g.lineTo(-6, 6); g.closePath();
     g.fillStyle = '#ff5a4a'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke();
@@ -473,7 +475,9 @@ export class UI {
       <li>على الهاتف واللوحي: حرّك العصا يسار الشاشة لتوجيه السفينة، واسحب يمينها لتدير الكاميرا، وزر ⛵ للإسراع.</li>
       <li>اقترب من الشعاع الذهبي على الماء، ثم اضغط <kbd>E</kbd> أو زر ✋ أو الشريط الذهبي لتبدأ المهمة.</li>
       <li>${PACK.companionHelp}</li>
-      <li>لكل جزيرة ثلاث مهام ثم اختبار عند منارتها، وتضيء المنارة حين تُتمّها. اجمع ⭐ النجوم و✉️ رسائل الزجاجات العائمة.</li>
+      <li>كل جزيرة دولة بشكلها الحقيقي. للمملكة ثلاث مهام ثم اختبار عند منارتها قرب جدة، وتضيء المنارة حين تُتمّها.</li>
+      <li>اقترب من ساحل أي دولة واضغط <kbd>E</kbd> أو ✋ لتزور أقرب مدينة أو العاصمة وتتعرف عليها.</li>
+      <li>اجمع ⭐ النجوم و✉️ رسائل الزجاجات العائمة.</li>
       <li>الخريطة <kbd>M</kbd> • دفتر الرحلة <kbd>J</kbd> • القائمة <kbd>Esc</kbd></li></ul>`);
   }
 
@@ -534,26 +538,27 @@ export class UI {
       return ids.length ? `<h4>${gr.heading}</h4>${ids.map(row).join('')}` : '';
     }).join('');
     const pr = this.simple(`خريطة مهام ${PACK.title}`, `<div class="mapgrid">
-      <div class="mapimg"><canvas width="400" height="400"></canvas></div>
+      <div class="mapimg"><canvas width="700" height="700"></canvas></div>
       <div class="stlist">${sections}
         <div class="strow"><span>⚓</span><span class="tt">${PACK.plazaName}<small>نقطة الانطلاق وطاولة الخريطة</small></span><button data-go="plaza">انتقال</button></div>
-        ${ISLANDS.filter((I) => !I.open).map((I) => `<div class="strow locked"><span>🗼</span><span class="tt">${I.name}<small>${I.regions.join('، ')}</small></span><span class="ss">قريبًا</span></div>`).join('')}</div></div>`, 'wide');
-    const cv = this.panel.querySelector('canvas'), c = cv.getContext('2d', { willReadFrequently: true }), S = 400;
-    c.drawImage(g.world.mapCanvas, 0, 0, S, S);
+        <h4>الدول والعواصم</h4>
+        ${ISLANDS.map((I) => `<div class="strow${I.open ? '' : ' locked'}"><span>${I.icon}</span><span class="tt">${I.name}<small>العاصمة: ${I.capital.name}${(g.save.visits || []).includes(I.capital.name) ? ' ✔ زرتها' : ''}</small></span><span class="ss">${I.open ? '' : 'قريبًا'}</span></div>`).join('')}</div></div>`, 'wide');
+    const cv = this.panel.querySelector('canvas'), c = cv.getContext('2d', { willReadFrequently: true }), S = 700;
+    c.drawImage(g.world.bigMap(), 0, 0, S, S);
     for (const I of ISLANDS) {
       const [u, v] = worldToMap(I.light.x, I.light.z);
-      c.beginPath(); c.arc(u * S, v * S, 5, 0, 7); c.fillStyle = g.world.lighthouses[I.id].lit ? '#ffd45a' : '#5a4a32'; c.fill(); c.strokeStyle = '#fdf6e3'; c.lineWidth = 2; c.stroke();
+      c.beginPath(); c.arc(u * S, v * S, 8, 0, 7); c.fillStyle = g.world.lighthouses[I.id].lit ? '#ffd45a' : '#5a4a32'; c.fill(); c.strokeStyle = '#fdf6e3'; c.lineWidth = 2; c.stroke();
     }
-    c.font = '900 13px Cairo, sans-serif'; c.textAlign = 'center'; c.direction = 'rtl';
+    c.font = '900 22px Cairo, sans-serif'; c.textAlign = 'center'; c.direction = 'rtl';
     const seen = {};
     STAGE_ORDER.forEach((id) => {
       const p = STAGE_SITES[id], [u, v] = worldToMap(p.x, p.z), info = STAGE_INFO[id];
-      c.beginPath(); c.arc(u * S, v * S, 6, 0, 7);
+      c.beginPath(); c.arc(u * S, v * S, 10, 0, 7);
       c.fillStyle = s.stars[id] ? '#3ecf7a' : id === next ? '#ffd45a' : '#9aa3b5'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#0b1b3a'; c.stroke();
-      if (!seen[info.title]) { seen[info.title] = 1; c.lineWidth = 4; c.strokeStyle = 'rgba(253,246,227,.95)'; c.strokeText(info.icon, u * S, v * S - 10); c.fillStyle = '#3b2a14'; c.fillText(info.icon, u * S, v * S - 10); }
+      if (!seen[info.title]) { seen[info.title] = 1; c.lineWidth = 4; c.strokeStyle = 'rgba(253,246,227,.95)'; c.strokeText(info.icon, u * S, v * S - 16); c.fillStyle = '#3b2a14'; c.fillText(info.icon, u * S, v * S - 16); }
     });
     const [pu, pv] = worldToMap(g.player.pos.x, g.player.pos.z);
-    c.beginPath(); c.arc(pu * S, pv * S, 7, 0, 7); c.fillStyle = '#e9735b'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke();
+    c.beginPath(); c.arc(pu * S, pv * S, 11, 0, 7); c.fillStyle = '#e9735b'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke();
     void PORT;
     this.panel.querySelector('.stlist').onclick = (e) => { const b = e.target.closest('button[data-go]'); if (b) this._fin(b.dataset.go); };
     return pr;
@@ -568,7 +573,7 @@ export class UI {
       const ids = STAGE_ORDER.filter((id) => STAGE_INFO[id].kind === gr.kind);
       return ids.length ? `<div class="jsec"><h4>${gr.label}</h4>${ids.map(card).join('')}</div>` : '';
     }).join('');
-    const pearls = s.pearls.length ? s.pearls.map((i) => `<div class="pearl">✉️ ${esc(PEARLS[i])}</div>`).join('') : `<div class="jcard locked">${this.name('{ابحث|ابحثي} عن الزجاجات العائمة في البحر بين الجزر!')}</div>`;
+    const pearls = s.pearls.length ? s.pearls.map((i) => `<div class="pearl">✉️ ${esc(PEARLS[i])}</div>`).join('') : `<div class="jcard locked">${this.name('{ابحث|ابحثي} عن الزجاجات العائمة في البحر بين الدول!')}</div>`;
     return this.simple('📖 دفتر الرحلة', `
       ${sections}
       <div class="jsec"><h4>رسائل الزجاجات (${toAr(s.pearls.length)} / ${toAr(PEARLS.length)})</h4>${pearls}</div>`, 'wide');
@@ -711,7 +716,7 @@ export class UI {
     const pr = this.simple('🎯 مهامي وتقدّمي', `
       <p class="hint">${esc(s.name || heroTitle(s.kind))} • ${this.name('{أتممتَ|أتممتِ}')} ${toAr(sum.completed)} من ${toAr(STAGE_ORDER.length)} مهمة • النسبة العامة ${toAr(sum.pct)}٪ (${sum.grade}) • رسائل الزجاجات ${toAr(s.pearls.length)}/${toAr(PEARLS.length)}</p>
       <div class="stlist">${rows}
-      <div class="missionrow soon"><span>🗼</span><span class="tt"><b>جزر قادمة</b><small>${esc(PACK.islandsSoon)}</small></span><span class="lvl">قريبًا</span></div></div>
+      <div class="missionrow soon"><span>🗼</span><span class="tt"><b>دول قادمة</b><small>${esc(PACK.islandsSoon)}</small></span><span class="lvl">قريبًا</span></div></div>
       <div class="btnrow"><a class="ghost portal-link" href="teacher.html" target="_blank" rel="noopener">بوابة المعلم</a></div>`, 'wide');
     const p = this.panel;
     p.querySelector('.stlist').onclick = (e) => { const b = e.target.closest('button[data-go]'); if (b) this._fin(b.dataset.go); };
@@ -828,7 +833,7 @@ export class UI {
   certificate() {
     const s = this.g.save;
     const total = STAGE_ORDER.reduce((a, id) => a + (s.stars[id] || 0), 0);
-    return this.showCert('🎉 مبارك!', 'جزيرة الوسط كاملة', '🗼', Math.round(total / STAGE_ORDER.length));
+    return this.showCert('🎉 مبارك!', 'مهام المملكة كاملة', '🗼', Math.round(total / STAGE_ORDER.length));
   }
 
   // ───────────── أدوات المراحل الجديدة ─────────────

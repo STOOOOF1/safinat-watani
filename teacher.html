@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>بوابة المعلم — سفينة وطني</title>
+<title>بوابة المعلم — سفينة الدول</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -43,7 +43,7 @@ table{font-size:12.5px;min-width:0!important}th,td{padding:7px 6px}th{background
 </head>
 <body>
 <header><div class="wrap">
-<div class="eyebrow">سفينة وطني — الدراسات الاجتماعية والمواطنة</div>
+<div class="eyebrow">سفينة الدول — الدراسات الاجتماعية والمواطنة</div>
 <h1>بوابة المعلم</h1>
 <div class="sub" id="headerSub">إعداد النظام وتقارير الطلاب خارج اللعبة</div>
 </div></header>
@@ -116,7 +116,7 @@ table{font-size:12.5px;min-width:0!important}th,td{padding:7px 6px}th{background
 'use strict';
 // ── منطق نقي قابل للاختبار في Node ──
 var KEY = 'safinat-watani-v1';
-var MISSION_NAMES = { wasat_compass: 'البوصلة والاتجاهات', wasat_capital: 'الرياض العاصمة', wasat_najd: 'نجد: التضاريس والمناخ والنخيل', wasat_test: 'اختبار جزيرة الوسط' };
+var MISSION_NAMES = { wasat_compass: 'البوصلة والاتجاهات', wasat_capital: 'الرياض العاصمة', wasat_najd: 'نجد: التضاريس والمناخ والنخيل', wasat_test: 'اختبار المملكة' };
 var MISSION_ICONS = { wasat_compass: '🧭', wasat_capital: '🏙️', wasat_najd: '🌴', wasat_test: '📜' };
 var KNOWN_MISSIONS = ['wasat_compass', 'wasat_capital', 'wasat_najd', 'wasat_test'];
 var PREFIX = 'WATANI1.', APP = 'safinat-watani';
@@ -291,7 +291,7 @@ if (typeof document !== 'undefined') {
     var strengths = sum.rows.filter(function (r) { return r.level === 'متقن' || r.level === 'جيد'; }).map(function (r) { return MISSION_NAMES[r.id] || r.id; });
     var support = sum.rows.filter(function (r) { return r.status !== 'completed' || r.level === 'يحتاج إلى دعم'; }).map(function (r) { return MISSION_NAMES[r.id] || r.id; });
     printDoc(
-      '<div class="rep-head"><h1>تقرير مستوى طالب — سفينة وطني</h1><div class="rep-meta">' + metaLine(setup) + '</div></div>' +
+      '<div class="rep-head"><h1>تقرير مستوى طالب — سفينة الدول</h1><div class="rep-meta">' + metaLine(setup) + '</div></div>' +
       '<p class="rep-meta">الطالب: <b>' + esc(st.name) + '</b> (' + (st.kind === 'girl' ? 'طالبة' : 'طالب') + ') • النسبة العامة: <b>' + sum.pct + '٪</b> (' + sum.grade + ') • المهام المكتملة: ' + sum.completed + ' من ' + ids.length + ' • النجوم: ' + sum.stars + ' • آخر نشاط: ' + fmtDate(sum.last) + '</p>' +
       '<table><thead><tr><th>المهمة</th><th>الحالة</th><th>النجوم</th><th>المحاولات</th><th>الأخطاء</th><th>أفضل اختبار</th><th>المدة</th><th>المستوى</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<p class="rep-meta">نقاط القوة: ' + esc(strengths.join('، ') || '—') + '<br>يحتاج إلى دعم: ' + esc(support.join('، ') || 'لا شيء، ما شاء الله') + '</p>' +
@@ -308,7 +308,7 @@ if (typeof document !== 'undefined') {
     }).join('');
     var notDoneNames = cls.notDone.map(function (x) { return x.st.name; });
     printDoc(
-      '<div class="rep-head"><h1>تقرير فصل سفينة وطني: من أتم ومن لم يتم</h1><div class="rep-meta">' + metaLine(setup) + '</div></div>' +
+      '<div class="rep-head"><h1>تقرير فصل سفينة الدول: من أتم ومن لم يتم</h1><div class="rep-meta">' + metaLine(setup) + '</div></div>' +
       '<p class="rep-meta">أتم <b>' + cls.doneCount + '</b> من <b>' + cls.total + '</b> طالب دخلوا النظام • متوسط الإتقان: ' + cls.avg + '٪</p>' +
       '<table><thead><tr><th>الطالب</th>' + ids.map(function (id) { return '<th>' + esc(MISSION_NAMES[id] || id) + '</th>'; }).join('') +
       '<th>المكتملة</th><th>النجوم</th><th>الإتقان</th><th>آخر نشاط</th><th>الحالة</th></tr></thead><tbody>' +

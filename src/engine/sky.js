@@ -222,7 +222,9 @@ export class Sky {
     U.uStars.value = s.stars;
     U.uOvercast.value = oc;
     U.uFogColor.value.copy(s.fog).lerp(GREY, oc * 0.6).multiplyScalar(1 - oc * 0.15 * (1 - s.day));
-    U.uFog.value.set(lerp(26, 12, oc), lerp(475, 245, oc));
+    // يبتعد الضباب كلما ارتفعت الكاميرا (لقطات جوية للخريطة كلها)
+    const hk = 1 + Math.max(0, (camera ? camera.position.y : 0) - 30) / 110;
+    U.uFog.value.set(lerp(26, 12, oc) * hk, lerp(475, 245, oc) * hk);
     this.fog.color.copy(U.uFogColor.value);
     this.fog.near = U.uFog.value.x; this.fog.far = U.uFog.value.y;
 

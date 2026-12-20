@@ -1,88 +1,146 @@
 import * as THREE from 'three';
-import { fbm, smoothstep, lerp, clamp } from '../core/utils.js';
-import { PORT, ISLANDS, WASAT, STAGE_SITES } from './layout.js';
+import { fbm, smoothstep, clamp } from '../core/utils.js';
+import { GEO } from './geo-data.js';
+import { PORT } from './layout.js';
 import { grainTexture } from '../core/builder.js';
 import { PACK } from '../pack/config.js';
 
-// ارتفاعات البحر والجزر الخمس والميناء من دوال إجرائية.
-export const T = { size: 1160, cx: -10, cz: -55, seg: 290 };
+// عالم «سفينة الدول»: كل دولة جزيرة بشكلها الحقيقي (من Natural Earth).
+// تُرسم الدول على شبكة، ثم يُحسب بُعد كل خلية عن الساحل، فتنتج منه
+// الشواطئ وقاع البحر، وتضاف الجبال والكثبان والواحات في مواضعها الحقيقية.
+const B = GEO.bounds, MARGIN = 80;
+const SIZE = Math.ceil(Math.max(B.maxX - B.minX, B.maxZ - B.minZ) + MARGIN * 2);
+export const T = { size: SIZE, cx: (B.minX + B.maxX) / 2, cz: (B.minZ + B.maxZ) / 2, seg: Math.round(SIZE / 4) };
 const N = T.seg + 1;
 const CELL = T.size / T.seg;
 const X0 = T.cx - T.size / 2;
 const Z0 = T.cz - T.size / 2;
-let H = null;
+export const COUNTRY_KEYS = GEO.countries.map((c) => c.key);
+let H = null, LAB = null, DIST = null;
 
-// مناطق مسطحة: منارات الجزر ومدينة الرياض
-const ZONES = [
-  ...ISLANDS.map((i) => ({ x: i.light.x, z: i.light.z, r: 7, h: i.biome === 'asir' ? 10 : i.biome === 'north' ? 7 : 5, blend: 12 })),
-  { x: WASAT.riyadh.x, z: WASAT.riyadh.z, r: 15, h: 5, blend: 14 },
-];
-
-function islandLand(I, x, z) {
-  const lx = x - I.x, lz = z - I.z;
-  const n = fbm(x * 0.03, z * 0.03, 3, 5);
-  switch (I.biome) {
-    case 'najd': {
-      // هضبة نجد، وحافة جبال طويق غربًا، ووادي حنيفة، والكثبان شرقًا
-      let h = 4.2 + n * 0.8;
-      const edge = -34 + Math.sin(z * 0.05) * 6;
-      const w = edge - lx;
-      h += 10 * smoothstep(-1, 7, w) * (1 - smoothstep(14, 44, w)) * (0.85 + 0.3 * fbm(x * 0.06, z * 0.06, 2, 3));
-      const wadiX = -18 + Math.sin(z * 0.07) * 5;
-      if (z > -182 && z < -98) h -= 2.4 * (1 - smoothstep(0, 6, Math.abs(x - wadiX)));
-      if (lx > 28) h += smoothstep(28, 46, lx) * (1.4 + 1.6 * Math.abs(Math.sin(x * 0.18 + z * 0.06)));
-      return h;
-    }
-    case 'hijaz': {
-      // سهل ساحلي غربًا وجبال الحجاز شرقًا
-      let h = 1.6 + n * 0.6;
-      const k = smoothstep(-0.25, 0.35, lx / I.r);
-      h += k * (16 + 18 * Math.max(0, fbm(x * 0.022, z * 0.022, 4, 11) + 0.35));
-      return h;
-    }
-    case 'gulf':
-      return 1.6 + n * 0.5 + 1.4 * Math.abs(Math.sin(x * 0.12 - z * 0.05)) * smoothstep(-10, 30, -lx);
-    case 'north': {
-      let h = 6 + n * 1.2;
-      for (const [px, pz, ph] of [[-62, -470, 15], [-30, -458, 11]]) {
-        const d = Math.hypot(x - px, z - pz) / 22;
-        if (d < 1) h += ph * (1 - d * d) * (0.8 + 0.4 * fbm(x * 0.08, z * 0.08, 2, 4));
+/** تعبئة مضلعات الدول على الشبكة بطريقة خط المسح. */
+function rasterize() {
+  const lab = new Int8Array(N * N).fill(-1);
+  const xs = [];
+  GEO.countries.forEach((C, ci) => {
+    for (const r of C.rings) {
+      const n = r.length / 2;
+      let zmin = Infinity, zmax = -Infinity;
+      for (let i = 1; i < r.length; i += 2) { zmin = Math.min(zmin, r[i]); zmax = Math.max(zmax, r[i]); }
+      const j0 = Math.max(0, Math.ceil((zmin - Z0) / CELL)), j1 = Math.min(N - 1, Math.floor((zmax - Z0) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        const z = Z0 + j * CELL;
+        xs.length = 0;
+        for (let a = 0, b = n - 1; a < n; b = a++) {
+          const za = r[a * 2 + 1], zb = r[b * 2 + 1];
+          if ((za > z) !== (zb > z)) xs.push(r[a * 2] + ((z - za) / (zb - za)) * (r[b * 2] - r[a * 2]));
+        }
+        xs.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < xs.length; k += 2) {
+          const i0 = Math.max(0, Math.ceil((xs[k] - X0) / CELL)), i1 = Math.min(N - 1, Math.floor((xs[k + 1] - X0) / CELL));
+          for (let i = i0; i <= i1; i++) lab[j * N + i] = ci;
+        }
       }
-      return h;
     }
-    case 'asir': {
-      let h = 16 + 26 * Math.max(0, fbm(x * 0.02, z * 0.02, 4, 21) + 0.45);
-      const step = Math.floor(h / 2.6) * 2.6;
-      return lerp(h, step + 0.6, 0.7);
-    }
-    default:
-      return 3;
-  }
+  });
+  // ساحة الميناء: يابسة مضمونة حول مركزه
+  const sa = COUNTRY_KEYS.indexOf('sa');
+  const pr = Math.ceil(PORT.yardR / CELL);
+  const pi = Math.round((PORT.x - X0) / CELL), pj = Math.round((PORT.z - Z0) / CELL);
+  for (let j = -pr; j <= pr; j++) for (let i = -pr; i <= pr; i++) if (i * i + j * j <= pr * pr) lab[(pj + j) * N + pi + i] = sa;
+  return lab;
 }
 
-function rawHeight(x, z) {
-  let h = -9 - smoothstep(60, 260, Math.min(...ISLANDS.map((I) => Math.hypot(x - I.x, z - I.z) - I.r), Math.hypot(x - PORT.x, z - PORT.z) - PORT.r)) * 3;
-  const wob = 1 + fbm(x * 0.014, z * 0.014, 2, 21) * 0.1;
-  for (const I of ISLANDS) {
-    const d = (Math.hypot(x - I.x, z - I.z) / I.r) * wob;
-    if (d > 1.05) continue;
-    const m = smoothstep(0, 1, 1 - smoothstep(0.72, 1.0, d));
-    h = Math.max(h, -9 + (islandLand(I, x, z) + 9) * m);
+/** مسافة شطفية (chamfer) ثنائية الاتجاه، مع تمرير وسم أقرب دولة إلى خلايا البحر. */
+function distanceField(lab) {
+  const INF = 1e9, din = new Float32Array(N * N), dout = new Float32Array(N * N), near = new Int8Array(lab);
+  for (let k = 0; k < N * N; k++) { din[k] = lab[k] >= 0 ? INF : 0; dout[k] = lab[k] >= 0 ? 0 : INF; }
+  const D = 1.4142;
+  const pass = (d, lbl) => {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i; let v = d[k];
+      if (v === 0) continue;
+      const tryN = (kk, w) => { if (d[kk] + w < v) { v = d[kk] + w; if (lbl) near[k] = near[kk]; } };
+      if (i > 0) tryN(k - 1, 1);
+      if (j > 0) { tryN(k - N, 1); if (i > 0) tryN(k - N - 1, D); if (i < N - 1) tryN(k - N + 1, D); }
+      d[k] = v;
+    }
+    for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) {
+      const k = j * N + i; let v = d[k];
+      if (v === 0) continue;
+      const tryN = (kk, w) => { if (d[kk] + w < v) { v = d[kk] + w; if (lbl) near[k] = near[kk]; } };
+      if (i < N - 1) tryN(k + 1, 1);
+      if (j < N - 1) { tryN(k + N, 1); if (i < N - 1) tryN(k + N + 1, D); if (i > 0) tryN(k + N - 1, D); }
+      d[k] = v;
+    }
+  };
+  pass(din, false); pass(dout, true);
+  const dist = new Float32Array(N * N);
+  for (let k = 0; k < N * N; k++) dist[k] = lab[k] >= 0 ? din[k] * CELL : -dout[k] * CELL;
+  return { dist, near };
+}
+
+// ───── ملامح التضاريس ─────
+const FEAT = GEO.features.map((f) => {
+  const p = f.pts; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
+  const pad = f.w * (f.type === 'ridge' ? 2.8 : 2.2);
+  return { ...f, ci: COUNTRY_KEYS.indexOf(f.c), bb: [x0 - pad, x1 + pad, z0 - pad, z1 + pad] };
+});
+function distPoly(p, x, z) {
+  if (p.length === 2) return Math.hypot(x - p[0], z - p[1]);
+  let best = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
   }
-  const dp = Math.hypot(x - PORT.x, z - PORT.z) / PORT.r;
-  if (dp < 1.05) h = Math.max(h, -9 + (PORT.h + 9) * smoothstep(0, 1, 1 - smoothstep(0.8, 1.0, dp)));
-  for (const zn of ZONES) {
-    const d = Math.hypot(x - zn.x, z - zn.z);
-    const w = 1 - smoothstep(zn.r, zn.r + zn.blend, d);
-    if (w > 0 && h > 0) h = lerp(h, zn.h, w);
+  return best;
+}
+/** قيم الملامح عند نقطة: ارتفاع الجبال، وشدة الكثبان، والخضرة، والأنهار. */
+function features(x, z, ci, out) {
+  out.ridge = 0; out.dune = 0; out.green = 0; out.river = 0;
+  for (const f of FEAT) {
+    if (f.ci !== ci || x < f.bb[0] || x > f.bb[1] || z < f.bb[2] || z > f.bb[3]) continue;
+    const d = distPoly(f.pts, x, z);
+    switch (f.type) {
+      case 'ridge': out.ridge += f.h * (1 - smoothstep(0, f.w * 2.6, d)) ** 1.6; break;
+      case 'dunes': case 'band': out.dune = Math.max(out.dune, 1 - smoothstep(f.w * 0.55, f.w, d)); break;
+      case 'green': out.green = Math.max(out.green, 1 - smoothstep(f.w * 0.5, f.w, d)); break;
+      case 'river': out.river = Math.max(out.river, 1 - smoothstep(f.w * 0.3, f.w * 1.6, d)); break;
+    }
   }
+  return out;
+}
+const _f = {};
+// هضبة داخلية لكل دولة (أعلى ارتفاع تبلغه بعيدًا عن الساحل)
+const PLATEAU = { sa: 7, ye: 5, om: 3, ae: 1.5, qa: 1, bh: 0.6, kw: 1, iq: 2.5, sy: 5, lb: 5, jo: 6, ps: 4, eg: 3 };
+
+function rawHeight(x, z, k) {
+  const d = DIST[k];
+  if (d <= 0) return -1.1 - smoothstep(0, 18, -d) * 9.5;
+  const ci = LAB[k], key = COUNTRY_KEYS[ci];
+  let h = 0.35 + 2.4 * smoothstep(0, 24, d);
+  h += (PLATEAU[key] || 2) * smoothstep(10, 160, d);
+  h += fbm(x * 0.02, z * 0.02, 3, 5) * 0.9 * smoothstep(4, 20, d);
+  features(x, z, ci, _f);
+  if (_f.ridge > 0) h += _f.ridge * (0.7 + 0.55 * Math.max(0, fbm(x * 0.035, z * 0.035, 4, 11) + 0.3)) * smoothstep(1, 9, d);
+  if (_f.dune > 0) h += _f.dune * 2.2 * Math.abs(Math.sin(x * 0.16 + Math.sin(z * 0.045) * 2.2)) * smoothstep(3, 14, d);
+  if (_f.river > 0) h = Math.max(0.3, h - _f.river * 1.6);
+  // تسطيح ساحة الميناء
+  const dp = Math.hypot(x - PORT.x, z - PORT.z), wp = 1 - smoothstep(PORT.yardR - 4, PORT.yardR + 10, dp);
+  if (wp > 0) h = h + (PORT.h - h) * wp;
   return h;
 }
 
 export function buildHeights() {
+  LAB = rasterize();
+  const df = distanceField(LAB);
+  DIST = df.dist; NEAR = df.near;
   H = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = rawHeight(X0 + i * CELL, Z0 + j * CELL);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = rawHeight(X0 + i * CELL, Z0 + j * CELL, j * N + i);
 }
+let NEAR = null;
 
 export function heightAt(x, z) {
   const fx = (x - X0) / CELL, fz = (z - Z0) / CELL;
@@ -90,7 +148,7 @@ export function heightAt(x, z) {
   const i = Math.floor(fx), j = Math.floor(fz);
   const u = fx - i, v = fz - j;
   const a = H[j * N + i], b = H[j * N + i + 1], c = H[(j + 1) * N + i], d = H[(j + 1) * N + i + 1];
-  return lerp(lerp(a, b, u), lerp(c, d, u), v);
+  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
 }
 
 export function slopeAt(x, z) {
@@ -98,47 +156,35 @@ export function slopeAt(x, z) {
   return Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
 }
 
-/** أقرب جزيرة (أو الميناء) لنقطة. */
-export function islandAt(x, z) {
-  let best = null, bd = Infinity;
-  for (const I of ISLANDS) { const d = Math.hypot(x - I.x, z - I.z) / I.r; if (d < bd) { bd = d; best = I; } }
-  if (Math.hypot(x - PORT.x, z - PORT.z) / PORT.r < bd) return null;
-  return best;
+/** الدولة عند نقطة أو أقرب دولة إليها: { key, land, coast } (coast: المسافة عن الساحل بالأمتار، موجبة على اليابسة). */
+export function countryAt(x, z) {
+  const i = Math.round((x - X0) / CELL), j = Math.round((z - Z0) / CELL);
+  if (i < 0 || j < 0 || i >= N || j >= N) return null;
+  const k = j * N + i, ci = LAB[k] >= 0 ? LAB[k] : NEAR[k];
+  if (ci < 0) return null;
+  return { key: COUNTRY_KEYS[ci], land: LAB[k] >= 0, coast: DIST[k] };
 }
 
 const COL = Object.fromEntries(Object.entries(PACK.palette.terrain).map(([k, v]) => [k, new THREE.Color(v)]));
 const _g = new THREE.Color();
-const FARMS = [[-70, -500], [-20, -505], [-8, -440], [-90, -440], [-52, -420]];
+const LEVANT = new Set(['lb', 'sy', 'ps']);
 
-export function terrainColor(x, z, h, slope, out) {
-  const I = islandAt(x, z);
+function terrainColorK(x, z, h, slope, k, out) {
+  const ci = LAB[k];
+  if (ci < 0) { out.copy(COL.sandWet); return out; }
+  const key = COUNTRY_KEYS[ci];
   const n = clamp(fbm(x * 0.02, z * 0.02, 2, 7) * 0.9 + 0.5, 0, 1);
-  const biome = I ? I.biome : 'port';
-  switch (biome) {
-    case 'najd': {
-      out.copy(COL.plateau).lerp(COL.desert, n * 0.6);
-      out.lerp(COL.dune, smoothstep(26, 44, x - I.x));
-      const wadiX = -18 + Math.sin(z * 0.07) * 5;
-      const wet = (z > -182 && z < -98 ? 1 - smoothstep(2, 9, Math.abs(x - wadiX)) : 0);
-      const q = 1 - smoothstep(10, 26, Math.hypot(x - WASAT.qassim.x, z - WASAT.qassim.z));
-      _g.copy(COL.grassA).lerp(COL.grassB, n);
-      out.lerp(_g, Math.max(wet * 0.8, q * 0.85));
-      break;
-    }
-    case 'hijaz': out.copy(COL.sand).lerp(COL.rock, smoothstep(5, 18, h)); break;
-    case 'gulf': out.copy(COL.sand).lerp(COL.dune, n * 0.7); break;
-    case 'north': {
-      out.copy(COL.plateau).lerp(COL.desert, n * 0.5);
-      for (const [fx, fz] of FARMS) {
-        const d = Math.hypot(x - fx, z - fz);
-        if (d < 11) out.lerp(_g.copy(COL.grassA).lerp(COL.grassB, 0.3), 1 - smoothstep(9, 11, d));
-      }
-      break;
-    }
-    case 'asir': _g.copy(COL.grassA).lerp(COL.grassB, n); out.copy(_g).lerp(COL.rockHigh, smoothstep(38, 50, h) * 0.6); break;
-    default: out.copy(COL.path);
-  }
-  out.lerp(COL.sand, 1 - smoothstep(0.9, 2.2, h));
+  features(x, z, ci, _f);
+  out.copy(COL.desert).lerp(COL.plateau, n * 0.6);
+  if (key === 'sa') out.lerp(COL.plateau, smoothstep(40, 160, DIST[k]) * 0.5);
+  if (_f.dune > 0) out.lerp(COL.dune, _f.dune * 0.85);
+  _g.copy(COL.grassA).lerp(COL.grassB, n);
+  let green = Math.max(_f.green * 0.85, _f.river);
+  if (LEVANT.has(key)) green = Math.max(green, 0.55 * smoothstep(1, 4, h) * (0.6 + 0.4 * n));
+  if (key === 'ye' || key === 'sa') green = Math.max(green, 0.5 * smoothstep(14, 22, h) * (1 - smoothstep(28, 36, h)) * n);
+  out.lerp(_g, green);
+  out.lerp(COL.rock, smoothstep(12, 26, h) * 0.55);
+  out.lerp(COL.sand, 1 - smoothstep(0.8, 2.4, h));
   if (h < 0.5) out.lerp(COL.sandWet, 1 - smoothstep(-0.8, 0.5, h));
   out.lerp(COL.rock, smoothstep(0.55, 0.95, slope) * 0.85);
   out.multiplyScalar(0.94 + 0.28 * fbm(x * 0.12, z * 0.12, 2, 3));
@@ -149,10 +195,11 @@ export function buildTerrainMesh() {
   const geo = new THREE.PlaneGeometry(T.size, T.size, T.seg, T.seg);
   geo.rotateX(-Math.PI / 2);
   geo.translate(T.cx, 0, T.cz);
-  const pos = geo.attributes.position;
+  const pos = geo.attributes.position, idx = new Int32Array(pos.count);
   for (let k = 0; k < pos.count; k++) {
     const i = Math.round((pos.getX(k) - X0) / CELL), j = Math.round((pos.getZ(k) - Z0) / CELL);
-    pos.setY(k, H[j * N + i]);
+    idx[k] = j * N + i;
+    pos.setY(k, H[idx[k]]);
   }
   geo.computeVertexNormals();
   const nor = geo.attributes.normal;
@@ -161,7 +208,7 @@ export function buildTerrainMesh() {
   for (let k = 0; k < pos.count; k++) {
     const ny = Math.max(nor.getY(k), 0.05);
     const slope = Math.sqrt(Math.max(0, 1 - ny * ny)) / ny;
-    terrainColor(pos.getX(k), pos.getZ(k), pos.getY(k), slope, c);
+    terrainColorK(pos.getX(k), pos.getZ(k), pos.getY(k), slope, idx[k], c);
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -230,7 +277,7 @@ export function buildWater(skyU) {
         gl_FragColor = vec4(col, alpha);
       }`,
   });
-  const geo = new THREE.PlaneGeometry(6000, 6000, 1, 1);
+  const geo = new THREE.PlaneGeometry(9000, 9000, 1, 1);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(T.cx, 0, T.cz);
@@ -242,11 +289,22 @@ export function buildWater(skyU) {
 /** world (x,z) → map canvas fraction (0..1) — الشمال إلى الأعلى. */
 export function worldToMap(x, z) { return [(x - X0) / T.size, (z - Z0) / T.size]; }
 
+const ring2d = (g, r, px) => {
+  g.beginPath();
+  for (let i = 0; i < r.length; i += 2) { const u = ((r[i] - X0) / T.size) * px, v = ((r[i + 1] - Z0) / T.size) * px; if (i) g.lineTo(u, v); else g.moveTo(u, v); }
+  g.closePath();
+};
+const outlined = (g, text, u, v, px, size, color) => {
+  g.font = `900 ${Math.round(size)}px Cairo, sans-serif`;
+  g.lineWidth = Math.max(2, size / 4.5); g.strokeStyle = 'rgba(253,246,227,.92)'; g.strokeText(text, u, v);
+  g.fillStyle = color; g.fillText(text, u, v);
+};
+
 /**
- * خريطة بحرية قديمة مرسومة من الأعلى: بحر أزرق باهت، ويابسة رملية،
- * وخطوط شبكة، ووردة بوصلة، وأسماء الجزر. تُستعمل للخريطة الصغيرة وطاولة الميناء.
+ * خريطة بحرية قديمة: البحر والدول بأشكالها، وحدود مناطق المملكة،
+ * والعواصم والمدن، وخطوط شبكة، ووردة بوصلة. للخريطة الصغيرة وطاولة الميناء ولوحة الخريطة.
  */
-export function buildMapCanvas(px = 512, { labels = true, rose = true } = {}) {
+export function buildMapCanvas(px = 512, { labels = true, rose = true, regions = true, cities = true } = {}) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = px;
   const g = cv.getContext('2d', { willReadFrequently: true });
@@ -258,9 +316,10 @@ export function buildMapCanvas(px = 512, { labels = true, rose = true } = {}) {
       const h = heightAt(x, z);
       if (h < 0) {
         c.copy(sea).lerp(seaDeep, clamp(-h / 11, 0, 1));
-        if (h > -1.6) c.lerp(new THREE.Color(0x3b5d6b), 0.55); // خط الساحل
+        if (h > -1.6) c.lerp(new THREE.Color(0x3b5d6b), 0.55);
       } else {
-        terrainColor(x, z, h, slopeAt(x, z), land);
+        const gi = Math.round((x - X0) / CELL), gj = Math.round((z - Z0) / CELL);
+        terrainColorK(x, z, h, slopeAt(x, z), gj * N + gi, land);
         c.copy(land).lerp(new THREE.Color(0xe9d7aa), 0.35);
         c.multiplyScalar(clamp(1 + (heightAt(x - 3, z - 3) - heightAt(x + 3, z + 3)) * 0.05, 0.75, 1.25));
       }
@@ -270,24 +329,56 @@ export function buildMapCanvas(px = 512, { labels = true, rose = true } = {}) {
     }
   }
   g.putImageData(img, 0, 0);
-  // شبكة خطوط الطول والعرض
-  g.strokeStyle = 'rgba(59,42,20,.18)'; g.lineWidth = Math.max(1, px / 512);
-  for (let k = 1; k < 8; k++) { const p = (k / 8) * px; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, px); g.moveTo(0, p); g.lineTo(px, p); g.stroke(); }
-  if (rose) drawRose(g, px * 0.86, px * 0.86, px * 0.09);
-  if (labels) {
-    g.font = `900 ${Math.round(px * 0.034)}px Cairo, sans-serif`; g.textAlign = 'center'; g.direction = 'rtl';
-    for (const I of ISLANDS) {
-      const [u, v] = worldToMap(I.x, I.z + I.r + 20);
-      g.lineWidth = px / 120; g.strokeStyle = 'rgba(253,246,227,.9)'; g.strokeText(I.name, u * px, v * px);
-      g.fillStyle = I.open ? '#0b6b3a' : '#5a4a32'; g.fillText(I.name, u * px, v * px);
-    }
-    const [u, v] = worldToMap(PORT.x, PORT.z + PORT.r + 20);
-    g.lineWidth = px / 120; g.strokeStyle = 'rgba(253,246,227,.9)'; g.strokeText('ميناء الوطن', u * px, v * px);
-    g.fillStyle = '#7a3a1c'; g.fillText('ميناء الوطن', u * px, v * px);
+  g.strokeStyle = 'rgba(59,42,20,.16)'; g.lineWidth = Math.max(1, px / 512);
+  for (let k = 1; k < 10; k++) { const p = (k / 10) * px; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, px); g.moveTo(0, p); g.lineTo(px, p); g.stroke(); }
+  // حدود مناطق المملكة (مقصوصة على يابسة المملكة)
+  if (regions) {
+    g.save();
+    const sa = GEO.countries.find((C) => C.key === 'sa');
+    g.beginPath(); for (const r of sa.rings) { ring2d(g, r, px); } g.clip();
+    g.strokeStyle = 'rgba(150,70,40,.75)'; g.lineWidth = Math.max(1, px / 700); g.setLineDash([px / 160, px / 260]);
+    for (const R of GEO.regions) for (const r of R.rings) { ring2d(g, r, px); g.stroke(); }
+    g.restore();
   }
-  // إطار
+  // سواحل الدول
+  g.strokeStyle = 'rgba(59,42,20,.8)'; g.lineWidth = Math.max(1, px / 600);
+  for (const C of GEO.countries) for (const r of C.rings) { ring2d(g, r, px); g.stroke(); }
+  if (rose) drawRose(g, px * 0.9, px * 0.1, px * 0.06);
+  if (labels) {
+    g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'middle';
+    const big = px / 46;
+    if (cities) {
+      for (const ct of GEO.cities) {
+        const [u, v] = worldToMap(ct.x, ct.z), r = ct.kind === 'city' ? px / 420 : px / 300;
+        g.beginPath(); g.arc(u * px, v * px, r, 0, 7); g.fillStyle = ct.kind === 'holy' ? '#0b6b3a' : '#7a3a1c'; g.fill();
+        if (px >= 900 || ct.kind !== 'city') outlined(g, ct.name, u * px, v * px - big * 0.8, px, big * (ct.kind === 'city' ? 0.6 : 0.78), ct.kind === 'holy' ? '#0b5a31' : '#4a2a14');
+      }
+      if (px >= 900) for (const R of GEO.regions) { const [u, v] = worldToMap(R.x, R.z); outlined(g, R.name.replace('منطقة ', ''), u * px, v * px + big * 0.7, px, big * 0.55, 'rgba(150,70,40,.9)'); }
+    }
+    for (const C of GEO.countries) {
+      const [u, v] = worldToMap(C.capital.x, C.capital.z);
+      if (C.key !== 'sa') {
+        g.beginPath(); g.arc(u * px, v * px, px / 260, 0, 7); g.fillStyle = '#b54a36'; g.fill();
+        outlined(g, C.capital.name, u * px, v * px - big * 0.75, px, big * 0.62, '#7a3a1c');
+      }
+      const lc = labelSpot(C);
+      const [lu, lv] = worldToMap(lc.x, lc.z);
+      outlined(g, C.name, lu * px, lv * px, px, C.key === 'sa' ? big * 1.25 : big * 0.85, C.key === 'sa' ? '#0b6b3a' : '#3b2a14');
+    }
+    const [u, v] = worldToMap(PORT.x, PORT.z);
+    outlined(g, '⚓', u * px - big * 1.2, v * px, px, big, '#7a3a1c');
+  }
   g.strokeStyle = '#3b2a14'; g.lineWidth = px / 90; g.strokeRect(0, 0, px, px);
   return cv;
+}
+
+/** موضع اسم الدولة على الخريطة: مركز الحلقة الكبرى، مع إزاحات للدول الصغيرة. */
+export function labelSpot(C) {
+  const r = C.rings[0]; let x = 0, z = 0;
+  for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; }
+  x /= r.length / 2; z /= r.length / 2;
+  const off = { bh: [0, -22], qa: [10, 30], lb: [-30, -4], ps: [-34, 10], kw: [12, -18], ae: [0, 30], sa: [20, 60] }[C.key];
+  return off ? { x: x + off[0], z: z + off[1] } : { x, z };
 }
 
 /** وردة بوصلة بالاتجاهات الأصلية الأربعة. */
@@ -307,4 +398,27 @@ export function drawRose(g, cx, cy, r) {
   g.restore();
 }
 
-export { STAGE_SITES };
+
+/** أقرب نقطة بحرية تبعد عن كل يابسة clear مترًا على الأقل. */
+export function seaPoint(x, z, clear) {
+  let best = null, bd = Infinity;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i; if (DIST[k] > -clear) continue;
+    const px = X0 + i * CELL, pz = Z0 + j * CELL, d = (px - x) ** 2 + (pz - z) ** 2;
+    if (d < bd) { bd = d; best = { x: px, z: pz }; }
+  }
+  return best || { x, z };
+}
+
+/** نقطة على يابسة دولة، على بُعد inland مترًا تقريبًا من الساحل، وأقرب ما تكون إلى (x,z). */
+export function coastPoint(key, x, z, inland = 6, minFrom = 0) {
+  const ci = COUNTRY_KEYS.indexOf(key);
+  let best = null, bd = Infinity;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i; if (LAB[k] !== ci || Math.abs(DIST[k] - inland) > CELL * 0.75) continue;
+    const px = X0 + i * CELL, pz = Z0 + j * CELL, d = (px - x) ** 2 + (pz - z) ** 2;
+    if (d < minFrom * minFrom) continue;
+    if (d < bd) { bd = d; best = { x: px, z: pz }; }
+  }
+  return best || { x, z };
+}

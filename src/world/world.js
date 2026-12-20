@@ -1,30 +1,39 @@
 import * as THREE from 'three';
-import { buildHeights, heightAt, buildTerrainMesh, buildWater, buildMapCanvas } from './terrain.js';
-import { buildPort, buildLighthouse, buildWasat, buildSoonIslands } from './props.js';
-import { ISLANDS } from './layout.js';
+import * as TR from './terrain.js';
+import { buildHeights, heightAt, buildTerrainMesh, buildWater, buildMapCanvas, countryAt } from './terrain.js';
+import { buildPort, buildLighthouse, buildSaudi, buildCapitals, buildCountryNames } from './props.js';
+import { ISLANDS, placeSites } from './layout.js';
+import { People } from './people.js';
 import { clamp, lerp } from '../core/utils.js';
 import { nearFade } from '../engine/fx.js';
 
-/** العالم البحري: البحر والجزر الخمس والميناء والمنارات. */
+/** عالم «سفينة الدول»: البحر، والدول جزرًا بأشكالها، والميناء، والمدن، والناس، والمنارات. */
 export class World {
   constructor(scene, sky, particles, quality, progress = () => {}) {
     this.scene = scene; this.sky = sky; this.particles = particles;
     this.colliders = []; this.platforms = []; this.updaters = []; this.labels = [];
     this.focus = new THREE.Vector3();
     this.heightAt = heightAt;
+    this.countryAt = countryAt;
+    this.people = new People(this);
 
-    buildHeights(); progress(0.25);
+    buildHeights(); placeSites(TR); progress(0.25);
     this.terrain = buildTerrainMesh(); scene.add(this.terrain); progress(0.45);
     this.water = buildWater(sky.U); scene.add(this.water);
-    this.mapCanvas = buildMapCanvas(512); progress(0.6);
+    this.mapCanvas = buildMapCanvas(1024);
+    this.mapBig = null; progress(0.6);
     buildPort(this); progress(0.7);
-    buildWasat(this); progress(0.8);
-    buildSoonIslands(this); progress(0.88);
+    buildSaudi(this); progress(0.8);
+    buildCapitals(this); buildCountryNames(this); progress(0.88);
+    this.people.build();
     this.lighthouses = {};
     for (const I of ISLANDS) this.lighthouses[I.id] = buildLighthouse(this, I);
     for (const c of this.colliders) c.br = c.hw !== undefined ? Math.hypot(c.hw, c.hd) : c.r;
     progress(0.95);
   }
+
+  /** خريطة كبيرة مفصلة (للوحة الخريطة) تُرسم عند أول طلب. */
+  bigMap() { if (!this.mapBig) this.mapBig = buildMapCanvas(1400); return this.mapBig; }
 
   groundAt(x, z) {
     let h = heightAt(x, z);
@@ -65,7 +74,8 @@ export class World {
   updateLabels(camPos, show) {
     for (const l of this.labels) {
       const d = camPos.distanceTo(l.position);
-      l.material.opacity = nearFade(d) * (1 - clamp((d - 260) / 120, 0, 1));
+      const far = l.userData.far || 260;
+      l.material.opacity = nearFade(d) * (1 - clamp((d - far) / (far * 0.45), 0, 1));
       l.visible = show && l.material.opacity > 0.01;
     }
   }
@@ -73,6 +83,7 @@ export class World {
   update(dt, t) {
     for (const u of this.updaters) u(dt, t);
     for (const k in this.lighthouses) this.lighthouses[k].update(dt, t);
+    this.people.update(dt, t);
     void lerp;
   }
 }

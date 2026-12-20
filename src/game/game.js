@@ -11,8 +11,10 @@ import { AudioSys } from '../core/audio.js';
 import { Ship, createCompassGuide } from './ship.js';
 import { windTime, Builder, MAT } from '../core/builder.js';
 import { UI } from '../ui/ui.js';
-import { STAGE_ORDER, STAGE_INFO, T, PEARLS, pickQuiz } from './content.js';
-import { STAGE_SITES, ISLAND, ISLANDS, PORT, SPAWN } from '../world/layout.js';
+import { STAGE_ORDER, STAGE_INFO, T, PEARLS, pickQuiz, CITY_INFO } from './content.js';
+import { STAGE_SITES, ISLAND, ISLANDS, PORT, SPAWN, POI } from '../world/layout.js';
+import { GEO } from '../world/geo-data.js';
+import { T as TERR } from '../world/terrain.js';
 import { ABORT } from './stage.js';
 import { CompassStage, CapitalStage, NajdStage, IslandTestStage } from './stages_wasat.js';
 import { mulberry32, damp, toAr, clamp } from '../core/utils.js';
@@ -112,7 +114,7 @@ export class Game {
     this.input.onJoy = (on, x, y, dx, dy) => this.ui.joy(on, x, y, dx, dy);
     if (touch) { this.input.isTouch = true; this.ui.setTouch(); }
 
-    prog(0.15, 'رسم البحر والجزر…');
+    prog(0.15, 'رسم البحر والدول…');
     await paint();
     this.world = new World(this.scene, this.sky, this.particles, {}, (k) => prog(0.15 + k * 0.75));
     prog(0.92, 'تجهيز السفينة…');
@@ -226,12 +228,11 @@ export class Game {
     const rnd = mulberry32(2024), w = this.world, pts = [];
     const keys = [...Object.values(STAGE_SITES), PORT.dock];
     for (let t = 0; t < 8000 && pts.length < PEARLS.length; t++) {
-      const x = -460 + rnd() * 900, z = -560 + rnd() * 1000;
-      if (w.heightAt(x, z) > -4) continue;
-      if (ISLANDS.some((I) => Math.hypot(x - I.x, z - I.z) < I.r + 18)) continue;
-      if (pts.some((p) => Math.hypot(p.x - x, p.z - z) < 90)) continue;
-      if (keys.some((p) => Math.hypot(p.x - x, p.z - z) < 30)) continue;
-      if (Math.hypot(x + 150, z + 6) < 60) continue; // شبكة البوصلة
+      const x = TERR.cx - TERR.size / 2 + 60 + rnd() * (TERR.size - 120), z = TERR.cz - TERR.size / 2 + 60 + rnd() * (TERR.size - 120);
+      const ca = w.countryAt(x, z);
+      if (!ca || ca.coast > -12 || ca.coast < -90) continue; // في البحر قرب الدول
+      if (pts.some((p) => Math.hypot(p.x - x, p.z - z) < 110)) continue;
+      if (keys.some((p) => Math.hypot(p.x - x, p.z - z) < 60)) continue;
       pts.push({ x, z });
     }
     const b = new Builder();
@@ -335,8 +336,9 @@ export class Game {
   async intro() {
     this.mode = 'cutscene';
     const tb = this.world.mapTable;
-    const pts = [[60, 40, 190], [24, 16, tb.z + 22], [0, 12, tb.z + 12], [-30, 70, 60], [0, 150, -40], [0, 20, 70]].map((p) => new THREE.Vector3(...p));
-    const c = this.cinematic(pts, new THREE.Vector3(0, tb.y, tb.z), 22, { hold: true, lookTo: new THREE.Vector3(0, 4, -140) });
+    const S = SPAWN;
+    const pts = [[tb.x + 26, 18, tb.z + 22], [tb.x + 10, 13, tb.z + 6], [tb.x + 60, 140, tb.z + 40], [TERR.cx + 120, 620, TERR.cz + 520], [S.x - 40, 60, S.z + 50], [S.x + 22, 14, S.z + 14]].map((p) => new THREE.Vector3(...p));
+    const c = this.cinematic(pts, new THREE.Vector3(tb.x, tb.y, tb.z), 26, { hold: true, lookTo: new THREE.Vector3(TERR.cx, 0, TERR.cz - 60) });
     this.ui.banner(PACK.title, PACK.subtitle);
     await this.ui.dialog(this.ui.lv(T.welcome));
     await Promise.race([c, sleep(0.1)]);
@@ -525,6 +527,42 @@ export class Game {
     else this.showNextHint();
   }
 
+  // ───────────────────────── زيارة المدن ─────────────────────────
+  /** أقرب مدينة أو عاصمة يمكن زيارتها حين تكون السفينة قرب ساحل دولتها. */
+  visitTarget(p) {
+    if (this.frameN % 6 !== 0 && this._vt !== undefined) return this._vt;
+    const ca = this.world.countryAt(p.x, p.z);
+    let best = null;
+    if (ca && !ca.land && ca.coast > -36) {
+      const list = ca.key === 'sa'
+        ? GEO.cities.map((c) => ({ name: c.name, x: c.x, z: c.z, icon: c.kind === 'holy' ? '🕌' : c.kind === 'capital' ? '🏙️' : '🏘️', key: 'sa' }))
+        : [{ name: ISLAND[ca.key].capital.name, x: ISLAND[ca.key].capital.x, z: ISLAND[ca.key].capital.z, icon: ISLAND[ca.key].icon, key: ca.key, country: ISLAND[ca.key].name }];
+      let bd = Infinity;
+      for (const c of list) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } }
+    }
+    this._vt = best;
+    return best;
+  }
+  /** جولة سينمائية حول المدينة مع تعريف بها. */
+  async visit(v) {
+    this.mode = 'cutscene';
+    this.audio.sfx.whoosh();
+    const y = Math.max(2, this.world.groundAt(v.x, v.z));
+    const from = this.player.pos;
+    const a0 = Math.atan2(from.x - v.x, from.z - v.z);
+    const R = v.key === 'sa' && ['مكة المكرمة', 'المدينة المنورة', 'الرياض'].includes(v.name) ? 46 : 40;
+    const pts = [this.camera.position.clone(), new THREE.Vector3((from.x + v.x) / 2, y + 70, (from.z + v.z) / 2)];
+    for (let k = 0; k <= 6; k++) { const a = a0 + k * 0.42; pts.push(new THREE.Vector3(v.x + Math.sin(a) * R, y + 22 - k * 1.2, v.z + Math.cos(a) * R)); }
+    const c = this.cinematic(pts, new THREE.Vector3(v.x, y + 4, v.z), 14, { hold: true });
+    const info = CITY_INFO[v.name];
+    await this.ui.dialog([`${v.icon} ${v.name}${v.country ? ' — ' + v.country : ''}${info ? ': ' + info : ''}`]);
+    await Promise.race([c, sleep(0.1)]);
+    this.endCine();
+    if (!this.save.visits) this.save.visits = [];
+    if (!this.save.visits.includes(v.name)) { this.save.visits.push(v.name); this.persist(); this.ui.toast(`🧭 زرتَ ${toAr(this.save.visits.length)} من المدن والعواصم`, 'gold', 4); }
+    this.mode = 'free';
+  }
+
   showNextHint() {
     const next = this.nextStageId();
     if (next) this.ui.toast(`التالي: ${STAGE_INFO[next].full} — اتبع السهم الذهبي`, 'gold', 5);
@@ -537,7 +575,7 @@ export class Game {
     this.fireworks = false;
     this.save.finale = true; this.persist();
     this.mode = 'free';
-    this.ui.toast('أبحر بين الجزر واجمع رسائل الزجاجات، وأعد المهام لتجمع كل النجوم!', 'gold', 7);
+    this.ui.toast('أبحر بين الدول وزر عواصمها، واجمع رسائل الزجاجات، وأعد المهام لتجمع كل النجوم!', 'gold', 7);
   }
 
   // ───────────────────────── frame ─────────────────────────
@@ -559,9 +597,12 @@ export class Game {
         this.ui.setPrompt(`🔒 أكمل «${STAGE_INFO[prev].title}» أولًا`, true);
       }
     } else {
-      // الجزر المغلقة
-      const near = ISLANDS.find((I) => !I.open && Math.hypot(p.x - I.x, p.z - I.z) < I.r + 40);
-      this.ui.setPrompt(near ? `🔒 ${near.name} (${near.regions.join('، ')}) — قريبًا` : null, true);
+      // زيارة المدن والعواصم من الساحل
+      const v = this.visitTarget(p);
+      if (v) {
+        this.ui.setPrompt(`${v.icon} زيارة ${v.name}${v.country ? ' — ' + v.country : ''}`);
+        if (!this.ui.busy && this.input.take('interact')) this.visit(v);
+      } else this.ui.setPrompt(null);
     }
     const next = this.nextStageId();
     if (next) {
@@ -569,7 +610,7 @@ export class Game {
       this.ui.setObjective(`المهمة التالية: ${info.full}`, `أبحر إلى «${info.place}» — اتبع السهم الذهبي`);
       this.navTarget = STAGE_SITES[next];
     } else {
-      this.ui.setObjective('أضاءت منارة جزيرة الوسط! 🌟', 'بقية الجزر قريبًا — اجمع رسائل الزجاجات وأعد المهام');
+      this.ui.setObjective('أضاءت منارة المملكة! 🌟', 'أبحر إلى الدول وزر عواصمها، واجمع رسائل الزجاجات، وأعد المهام');
       this.navTarget = null;
     }
   }
@@ -635,7 +676,7 @@ export class Game {
     }
     if (this.fireworks && Math.random() < dt * 3) {
       const cols = [0xffd45a, 0x0b6b3a, 0xe9735b, 0xffffff, 0x7fd1ff];
-      const I = ISLAND.wasat, a = Math.random() * 6.28, rr = 10 + Math.random() * 30;
+      const I = ISLAND.sa, a = Math.random() * 6.28, rr = 10 + Math.random() * 30;
       this.particles.burst(new THREE.Vector3(I.light.x + Math.sin(a) * rr, 30 + Math.random() * 18, I.light.z + Math.cos(a) * rr), cols[Math.floor(Math.random() * cols.length)], 70, 9, 1.8, 0.55, 3);
       this.audio.sfx.pop();
     }
@@ -645,8 +686,8 @@ export class Game {
       const a = t * 0.04 - 0.3, tb = this.world.mapTable;
       const portrait = this.camera.aspect < 0.8;
       const radius = portrait ? 70 : Math.max(44, 64 / this.camera.aspect);
-      this.camera.position.set(Math.sin(a) * radius, 26 + Math.sin(t * 0.13) * 4, tb.z + Math.cos(a) * radius);
-      this.camera.lookAt(0, 6, tb.z - 20);
+      this.camera.position.set(tb.x + Math.sin(a) * radius, 26 + Math.sin(t * 0.13) * 4, tb.z + Math.cos(a) * radius);
+      this.camera.lookAt(tb.x - 20, 6, tb.z);
     } else if (this.cine) this.updateCine(dt);
     else this.player.updateCamera(dt, this.camera);
 
@@ -664,7 +705,9 @@ export class Game {
       this.saveT += dt;
       if (this.saveT > 6) { this.saveT = 0; const p = this.player.pos; this.save.pos = { x: +p.x.toFixed(1), z: +p.z.toFixed(1), yaw: +this.player.yaw.toFixed(2) }; this.persist(); }
     }
-    const coast = 1 - clamp(Math.min(...ISLANDS.map((I) => Math.hypot(this.player.pos.x - I.x, this.player.pos.z - I.z) - I.r)) / 80, 0, 1);
+    const ca = this.frameN % 10 === 0 ? this.world.countryAt(this.player.pos.x, this.player.pos.z) : null;
+    if (ca) this._coast = 1 - clamp(-ca.coast / 80, 0, 1);
+    const coast = this._coast ?? 0.5;
     this.audio.update(dt, { night: this.sky.night, coast: Math.max(0.5, coast), rain: this.sky.rain, high: 0 });
 
     this.composer.render(dt);
