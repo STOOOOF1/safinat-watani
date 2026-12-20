@@ -1,0 +1,32 @@
+{
+  "name": "safinat-watani",
+  "version": "1.0.0",
+  "description": "سفينة وطني — لعبة تعليمية ثلاثية الأبعاد في الدراسات الاجتماعية والمواطنة من قالب جزيرة المعرفة",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "test": "node --test tests/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/STOOOOF1/safinat-watani.git"
+  },
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/STOOOOF1/safinat-watani/issues"
+  },
+  "homepage": "https://github.com/STOOOOF1/safinat-watani#readme",
+  "dependencies": {
+    "@fontsource/aref-ruqaa": "^5.3.1",
+    "@fontsource/cairo": "^5.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "private": true,
+  "type": "module"
+}

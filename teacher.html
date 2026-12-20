@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>بوابة المعلم — سفينة وطني</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#10324a;--teal:#0b6b3a;--gold:#c9a13b;--bg:#f6f0e0;--card:#fff;--ink:#1c2b36;--muted:#66788a;--line:#dbe5ec;--ok:#137547;--wait:#9a6a00;--bad:#b42318}
+*{box-sizing:border-box}body{margin:0;font-family:Cairo,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:repeating-linear-gradient(0deg,rgba(253,246,227,.06) 0 1px,transparent 1px 34px),repeating-linear-gradient(90deg,rgba(253,246,227,.06) 0 1px,transparent 1px 34px),linear-gradient(135deg,var(--navy),#1d5f8a);color:#fff;padding:26px 20px;border-bottom:4px solid var(--gold)}
+.wrap{max-width:1120px;margin:auto;padding:0 18px}header .wrap{padding:0}
+.eyebrow{color:#bfe3e2;font-weight:700;font-size:14px}h1{margin:4px 0;font-size:34px;line-height:1.25}.sub{color:#dcebf5}
+main{padding:22px 0 44px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 4px 18px rgba(18,53,91,.05)}
+.stat b{display:block;font-size:32px;color:var(--navy)}.stat span{color:var(--muted);font-weight:700}
+h2{margin:0 0 14px;color:var(--navy);font-size:22px}.form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+label{font-weight:700;font-size:14px;color:#40566a}input,select,textarea{width:100%;margin-top:5px;padding:11px 12px;border:1px solid #cbd9e4;border-radius:10px;font:inherit;background:#fff}
+button{font:inherit;font-weight:800;border:0;border-radius:10px;padding:11px 18px;cursor:pointer;background:var(--teal);color:#fff}
+button.secondary{background:#e8f1f6;color:var(--navy)}button.gold{background:var(--gold)}button.danger{background:#fdecea;color:var(--bad)}
+button.small{padding:6px 12px;font-size:13px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.note{color:var(--muted);line-height:1.8}
+.tablebox{overflow:auto}table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th{background:#edf4f8;color:var(--navy)}.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:800;font-size:13px;white-space:nowrap}
+.done{background:#e2f4ea;color:var(--ok)}.pending{background:#fff2cf;color:var(--wait)}.none{background:#eef2f5;color:var(--muted)}
+.empty{text-align:center;color:var(--muted);padding:34px}
+#lock{max-width:430px;margin:56px auto}.hidden{display:none!important}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}textarea{min-height:96px;direction:ltr;text-align:left;font-size:13px}
+footer{color:var(--muted);text-align:center;padding:22px}
+#printArea{display:none}
+.rep-head{text-align:center;margin-bottom:14px}.rep-head h1{color:var(--navy);font-size:26px;margin:0 0 4px}.rep-meta{color:#40566a;line-height:1.9}
+.rep-sign{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:26px;font-weight:700}
+.cert{border:6px double var(--gold);border-radius:18px;padding:44px 36px;text-align:center}
+.cert h1{color:var(--navy);font-size:36px}.cert .name{font-size:34px;font-weight:800;color:var(--teal);margin:14px 0}
+.cert p{font-size:19px;line-height:2}.cert .stars{font-size:30px;color:var(--gold);letter-spacing:6px}
+@media(max-width:820px){.grid{grid-template-columns:repeat(2,1fr)}.form,.two{grid-template-columns:1fr}h1{font-size:27px}table{min-width:760px}}
+@media print{body{background:#fff}header,main,footer{display:none!important}#printArea{display:block}
+table{font-size:12.5px;min-width:0!important}th,td{padding:7px 6px}th{background:#e8eff5!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+<style id="pageStyle">@page{size:A4 landscape;margin:12mm}</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="eyebrow">سفينة وطني — الدراسات الاجتماعية والمواطنة</div>
+<h1>بوابة المعلم</h1>
+<div class="sub" id="headerSub">إعداد النظام وتقارير الطلاب خارج اللعبة</div>
+</div></header>
+
+<main class="wrap">
+<section id="lock" class="card">
+<h2>دخول المعلم</h2>
+<p class="note">هذه البوابة مستقلة عن واجهة الطالب. أدخل رقم المعلم للمتابعة.</p>
+<label>رقم المعلم<input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></label>
+<div class="actions"><button id="unlock">فتح البوابة</button></div>
+<p class="note" id="lockMsg"></p>
+</section>
+
+<section id="portal" class="hidden">
+<div class="grid">
+<div class="card stat"><b id="stTotal">0</b><span>طالب دخلوا النظام</span></div>
+<div class="card stat"><b id="stDone">0</b><span>أتموا كل المهام</span></div>
+<div class="card stat"><b id="stPending">0</b><span>لم يتموا بعد</span></div>
+<div class="card stat"><b id="stAvg">0٪</b><span>متوسط الإتقان</span></div>
+</div>
+
+<section class="card">
+<h2>إعداد النظام</h2>
+<div class="form">
+<label>المنهج / المادة<input id="fCurriculum"></label>
+<label>الصف / الفصل<input id="fGrade"></label>
+<label>المدرسة<input id="fSchool"></label>
+<label>اسم المعلم<input id="fTeacher"></label>
+<label>لقب المعلم<select id="fTitle"><option>الأستاذ</option><option>الأستاذة</option></select></label>
+<label>اسم المدير<input id="fPrincipal"></label>
+<label>جنس الطالب الافتراضي<select id="fKind"><option value="boy">ولد</option><option value="girl">بنت</option></select></label>
+</div>
+<div class="actions">
+<button id="saveSetup">حفظ الإعداد</button>
+<button class="secondary" id="copyLink">نسخ رابط انضمام الطلاب</button>
+<a href="index.html" target="_blank" rel="noopener"><button class="secondary" type="button">فتح اللعبة</button></a>
+</div>
+<p class="note" id="setupMsg">حاليًا تقرأ هذه البوابة بيانات اللعبة المحفوظة على الجهاز نفسه، ومع السحابة ستقرأ بيانات الفصل من كل الأجهزة بالواجهة نفسها. لا حاجة لإدخال أسماء الطلاب؛ يكتب كل طالب اسمه الثلاثي بنفسه.</p>
+</section>
+
+<section class="card" style="margin-top:16px">
+<h2>الطلاب: من أتم ومن لم يتم</h2>
+<div class="tablebox"><table>
+<thead id="thead"></thead>
+<tbody id="rows"></tbody>
+</table></div>
+<div class="actions">
+<button class="gold" id="printClass">طباعة تقرير الفصل A4 أفقي</button>
+<button class="secondary" id="reloadBtn">تحديث البيانات</button>
+</div>
+</section>
+
+<div class="two">
+<section class="card"><h2>تصدير البيانات</h2><p class="note">رمز ينقل إعداد النظام وتقدم الطلاب إلى جهاز آخر.</p><textarea id="exportBox" readonly></textarea><div class="actions"><button class="secondary" id="copyExport">نسخ رمز التصدير</button></div></section>
+<section class="card"><h2>استيراد البيانات</h2><p class="note">الصق رمزًا سابقًا لاستعادة الإعداد والتقدم على هذا الجهاز.</p><textarea id="importBox" placeholder="WATANI1.…"></textarea><div class="actions"><button class="secondary" id="doImport">استيراد</button></div><p class="note" id="importMsg"></p></section>
+</div>
+
+<section class="card" style="margin-top:16px">
+<h2>حذف بيانات هذا الجهاز</h2>
+<p class="note">يحذف إعداد النظام وتقدم كل الطلاب المحفوظ على هذا الجهاز نهائيًا. صدّر رمزًا أولًا إن أردت الاحتفاظ بنسخة.</p>
+<div class="actions"><button class="danger" id="wipe">حذف بيانات الجهاز</button></div>
+<p class="note" id="wipeMsg"></p>
+</section>
+</section>
+</main>
+<footer>بوابة معلم مستقلة — الطالب يدخل اللعبة باسمه الثلاثي فقط</footer>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+// ── منطق نقي قابل للاختبار في Node ──
+var KEY = 'safinat-watani-v1';
+var MISSION_NAMES = { wasat_compass: 'البوصلة والاتجاهات', wasat_capital: 'الرياض العاصمة', wasat_najd: 'نجد: التضاريس والمناخ والنخيل', wasat_test: 'اختبار جزيرة الوسط' };
+var MISSION_ICONS = { wasat_compass: '🧭', wasat_capital: '🏙️', wasat_najd: '🌴', wasat_test: '📜' };
+var KNOWN_MISSIONS = ['wasat_compass', 'wasat_capital', 'wasat_najd', 'wasat_test'];
+var PREFIX = 'WATANI1.', APP = 'safinat-watani';
+function checkPin(pin) { return String(pin == null ? '' : pin).trim() === '1122'; }
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function setupOf(data) {
+  var s = (data && data.setup) || {};
+  return {
+    curriculum: s.curriculum || 'الدراسات الاجتماعية والمواطنة', grade: s.grade || '',
+    school: s.school || '', principal: s.principal || '', teacher: s.teacher || '',
+    teacherTitle: s.teacherTitle === 'الأستاذة' ? 'الأستاذة' : 'الأستاذ',
+    studentKind: s.studentKind === 'girl' ? 'girl' : 'boy'
+  };
+}
+function applySetup(data, fields) {
+  var out = Object.assign({}, data || {});
+  out.setup = setupOf({ setup: fields });
+  if (!out.setup.curriculum) out.setup.curriculum = 'الدراسات الاجتماعية والمواطنة';
+  return out;
+}
+function teacherLabel(s) { return s.teacher ? s.teacherTitle + ' ' + s.teacher : s.teacherTitle; }
+function principalLabel(s) { return s.principal ? 'مدير المدرسة: ' + s.principal : 'مدير المدرسة'; }
+function missionIds(students) {
+  var ids = KNOWN_MISSIONS.slice();
+  (students || []).forEach(function (st) { Object.keys(st.missions || {}).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
+  return ids;
+}
+function missionStatus(rec) {
+  if (!rec || !rec.attempts) return 'not-started';
+  return rec.completions > 0 ? 'completed' : 'in-progress';
+}
+var STATUS_AR = { completed: 'أتم', 'in-progress': 'بدأ ولم يتم', 'not-started': 'لم يبدأ' };
+function missionScore(rec) {
+  if (!rec || !rec.completions) return 0;
+  var q = rec.bestQuizTotal ? rec.bestQuizCorrect / rec.bestQuizTotal : 0;
+  return Math.round(q * 60 + Math.min(3, rec.stars || 0) / 3 * 40);
+}
+function missionLevel(rec) {
+  if (!rec || !rec.completions) return '—';
+  var s = missionScore(rec);
+  return s >= 85 ? 'متقن' : s >= 60 ? 'جيد' : 'يحتاج إلى دعم';
+}
+function overallGrade(pct) { return pct >= 90 ? 'ممتاز' : pct >= 80 ? 'جيد جدًا' : pct >= 65 ? 'جيد' : pct >= 50 ? 'مقبول' : 'يحتاج إلى دعم'; }
+function summarizeStudent(st, ids) {
+  var rows = ids.map(function (id) {
+    var rec = (st.missions || {})[id] || {};
+    return { id: id, rec: rec, status: missionStatus(rec), score: missionScore(rec), level: missionLevel(rec) };
+  });
+  var completed = rows.filter(function (r) { return r.status === 'completed'; }).length;
+  var pct = rows.length ? Math.round(rows.reduce(function (a, r) { return a + r.score; }, 0) / rows.length) : 0;
+  var stars = ids.reduce(function (a, id) { return a + ((st.stars || {})[id] || 0); }, 0);
+  var last = Math.max.apply(null, [0].concat(rows.map(function (r) { return r.rec.lastPlayedAt || 0; })));
+  return { rows: rows, completed: completed, pct: pct, grade: overallGrade(pct), stars: stars, last: last || null, done: ids.length > 0 && completed === ids.length };
+}
+function summarizeClassData(students, ids) {
+  var rows = (students || []).map(function (st) { return { st: st, sum: summarizeStudent(st, ids) }; });
+  return {
+    rows: rows, total: rows.length,
+    doneCount: rows.filter(function (x) { return x.sum.done; }).length,
+    notDone: rows.filter(function (x) { return !x.sum.done; }),
+    avg: rows.length ? Math.round(rows.reduce(function (a, x) { return a + x.sum.pct; }, 0) / rows.length) : 0
+  };
+}
+function fmtDate(ts) {
+  if (!ts) return '—';
+  try { return new Date(ts).toLocaleDateString('ar-SA-u-ca-gregory', { year: 'numeric', month: 'long', day: 'numeric' }); }
+  catch (e) { return new Date(ts).toISOString().slice(0, 10); }
+}
+function fmtDuration(sec) {
+  var s = Math.max(0, Math.round(sec || 0));
+  if (s < 60) return s + ' ث';
+  var m = Math.floor(s / 60), r = s % 60;
+  if (m < 60) return r ? m + ' د ' + r + ' ث' : m + ' د';
+  return Math.floor(m / 60) + ' س ' + (m % 60) + ' د';
+}
+function b64e(str) { var bytes = new TextEncoder().encode(str), bin = ''; bytes.forEach(function (b) { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function b64d(code) { var bin = atob(String(code).trim().replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(bin, function (c) { return c.charCodeAt(0); })); }
+function exportCode(data) {
+  data = data || {};
+  return PREFIX + b64e(JSON.stringify({
+    v: 1, app: APP, name: data.name || '', kind: data.kind || 'boy', diff: data.diff || 0,
+    setup: setupOf(data), stars: data.stars || {}, pearls: data.pearls || [], missions: data.missions || {},
+    seenIntro: !!data.seenIntro, finale: !!data.finale, students: data.students || [], activeStudentId: data.activeStudentId || null
+  }));
+}
+function importCode(raw) {
+  raw = String(raw || '').trim();
+  if (raw.indexOf(PREFIX) !== 0) throw new Error('bad');
+  var data = JSON.parse(b64d(raw.slice(PREFIX.length)));
+  if (!data || data.app !== APP || data.v !== 1) throw new Error('bad');
+  data.setup = setupOf(data);
+  if (!Array.isArray(data.students)) data.students = [];
+  return data;
+}
+function joinUrl(base, setup) {
+  var s = setupOf({ setup: setup });
+  var q = new URLSearchParams({
+    curriculum: s.curriculum, grade: s.grade, school: s.school, principal: s.principal, teacher: s.teacher,
+    tt: s.teacherTitle === 'الأستاذة' ? 'f' : 'm', kind: s.studentKind
+  });
+  Array.from(q.keys()).forEach(function (k) { if (!q.get(k)) q.delete(k); });
+  return base + '?' + q.toString();
+}
+
+// ── واجهة المتصفح ──
+if (typeof document !== 'undefined') {
+  var $ = function (id) { return document.getElementById(id); };
+  var load = function () { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } };
+  var save = function (data) { localStorage.setItem(KEY, JSON.stringify(data)); };
+  var gameBase = function () {
+    try { return new URL('index.html', location.href).href; }
+    catch (e) { return 'https://stoooof1.github.io/safinat-watani/'; }
+  };
+  var badge = function (status) {
+    var cls = status === 'completed' ? 'done' : status === 'in-progress' ? 'pending' : 'none';
+    return '<span class="badge ' + cls + '">' + STATUS_AR[status] + '</span>';
+  };
+  var printDoc = function (html, orientation) {
+    $('pageStyle').textContent = '@page{size:A4 ' + orientation + ';margin:12mm}';
+    $('printArea').innerHTML = html;
+    window.print();
+  };
+  var signBlock = function (setup) {
+    return '<div class="rep-sign"><span>توقيع ' + esc(setup.teacherTitle) + ': ' + esc(setup.teacher || '........................') + '</span>' +
+      '<span>' + esc(principalLabel(setup)) + ': ........................</span>' +
+      '<span>التاريخ: ' + esc(fmtDate(Date.now())) + '</span></div>';
+  };
+  var metaLine = function (setup) {
+    return [setup.school, setup.curriculum, setup.grade, teacherLabel(setup), principalLabel(setup)].filter(Boolean).map(esc).join(' • ');
+  };
+
+  function render() {
+    var data = load(), setup = setupOf(data);
+    var students = Array.isArray(data.students) ? data.students : [];
+    var ids = missionIds(students), cls = summarizeClassData(students, ids);
+    $('headerSub').textContent = metaLine(setup) || 'إعداد النظام وتقارير الطلاب خارج اللعبة';
+    $('fCurriculum').value = setup.curriculum; $('fGrade').value = setup.grade; $('fSchool').value = setup.school;
+    $('fTeacher').value = setup.teacher; $('fTitle').value = setup.teacherTitle; $('fPrincipal').value = setup.principal; $('fKind').value = setup.studentKind;
+    $('stTotal').textContent = cls.total; $('stDone').textContent = cls.doneCount;
+    $('stPending').textContent = cls.total - cls.doneCount; $('stAvg').textContent = cls.avg + '٪';
+    $('thead').innerHTML = '<tr><th>الطالب</th>' + ids.map(function (id) { return '<th>' + esc(MISSION_NAMES[id] || id) + '</th>'; }).join('') +
+      '<th>المكتملة</th><th>النجوم</th><th>الإتقان</th><th>آخر نشاط</th><th>الحالة</th><th>إجراءات</th></tr>';
+    $('rows').innerHTML = cls.rows.length ? cls.rows.map(function (x, i) {
+      var st = x.st, sum = x.sum;
+      var cells = sum.rows.map(function (r) { return '<td>' + badge(r.status) + (r.rec.stars ? '<br>★ ' + r.rec.stars : '') + '</td>'; }).join('');
+      var certBtn = sum.rows.filter(function (r) { return r.status === 'completed'; }).map(function (r) {
+        return ' <button class="secondary small" data-cert="' + i + '" data-mid="' + esc(r.id) + '" title="إعادة طباعة شهادة ' + esc(MISSION_NAMES[r.id] || r.id) + '">🎓 ' + (MISSION_ICONS[r.id] || '') + '</button>';
+      }).join('');
+      return '<tr><td><b>' + esc(st.name) + '</b><br><span class="note">' + (st.kind === 'girl' ? 'طالبة' : 'طالب') + '</span></td>' + cells +
+        '<td>' + sum.completed + ' من ' + ids.length + '</td><td>' + sum.stars + '</td><td>' + sum.pct + '٪</td>' +
+        '<td>' + fmtDate(sum.last) + '</td><td><span class="badge ' + (sum.done ? 'done' : 'pending') + '">' + (sum.done ? 'أتم' : 'لم يتم') + '</span></td>' +
+        '<td><button class="secondary small" data-report="' + i + '">تقرير الطالب</button>' + certBtn + '</td></tr>';
+    }).join('') : '<tr><td class="empty" colspan="' + (ids.length + 7) + '">لا طلاب بعد على هذا الجهاز. انسخ رابط انضمام الطلاب وافتحه وادخل باسم ثلاثي.</td></tr>';
+    $('exportBox').value = exportCode(data);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-report]'), function (b) {
+      b.onclick = function () { printStudent(cls.rows[+b.dataset.report], setup, ids); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cert]'), function (b) {
+      b.onclick = function () { printCertificate(cls.rows[+b.dataset.cert], setup, b.dataset.mid); };
+    });
+    $('printClass').onclick = function () { printClass(cls, setup, ids); };
+  }
+
+  function printStudent(x, setup, ids) {
+    var st = x.st, sum = x.sum;
+    var rows = sum.rows.map(function (r) {
+      var rec = r.rec, best = rec.bestQuizTotal ? rec.bestQuizCorrect + '/' + rec.bestQuizTotal : '—';
+      return '<tr><td>' + esc(MISSION_NAMES[r.id] || r.id) + '</td><td>' + badge(r.status) + '</td><td>' + (rec.stars || 0) + '</td><td>' +
+        (rec.attempts || 0) + '</td><td>' + (rec.mistakes || 0) + '</td><td>' + best + '</td><td>' + fmtDuration(rec.seconds) +
+        '</td><td>' + r.level + (r.status === 'completed' ? ' (' + r.score + '٪)' : '') + '</td></tr>';
+    }).join('');
+    var strengths = sum.rows.filter(function (r) { return r.level === 'متقن' || r.level === 'جيد'; }).map(function (r) { return MISSION_NAMES[r.id] || r.id; });
+    var support = sum.rows.filter(function (r) { return r.status !== 'completed' || r.level === 'يحتاج إلى دعم'; }).map(function (r) { return MISSION_NAMES[r.id] || r.id; });
+    printDoc(
+      '<div class="rep-head"><h1>تقرير مستوى طالب — سفينة وطني</h1><div class="rep-meta">' + metaLine(setup) + '</div></div>' +
+      '<p class="rep-meta">الطالب: <b>' + esc(st.name) + '</b> (' + (st.kind === 'girl' ? 'طالبة' : 'طالب') + ') • النسبة العامة: <b>' + sum.pct + '٪</b> (' + sum.grade + ') • المهام المكتملة: ' + sum.completed + ' من ' + ids.length + ' • النجوم: ' + sum.stars + ' • آخر نشاط: ' + fmtDate(sum.last) + '</p>' +
+      '<table><thead><tr><th>المهمة</th><th>الحالة</th><th>النجوم</th><th>المحاولات</th><th>الأخطاء</th><th>أفضل اختبار</th><th>المدة</th><th>المستوى</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<p class="rep-meta">نقاط القوة: ' + esc(strengths.join('، ') || '—') + '<br>يحتاج إلى دعم: ' + esc(support.join('، ') || 'لا شيء، ما شاء الله') + '</p>' +
+      '<p class="note">النسبة: ٦٠٪ لأفضل اختبار + ٤٠٪ للنجوم لكل مهمة، وغير المكتملة صفر. البيانات من جهاز اللعب نفسه.</p>' +
+      signBlock(setup), 'portrait');
+  }
+
+  function printClass(cls, setup, ids) {
+    var rows = cls.rows.map(function (x) {
+      var cells = x.sum.rows.map(function (r) { return '<td>' + badge(r.status) + '</td>'; }).join('');
+      return '<tr><td><b>' + esc(x.st.name) + '</b></td>' + cells + '<td>' + x.sum.completed + ' من ' + ids.length + '</td><td>' +
+        x.sum.stars + '</td><td>' + x.sum.pct + '٪</td><td>' + fmtDate(x.sum.last) + '</td><td><span class="badge ' +
+        (x.sum.done ? 'done' : 'pending') + '">' + (x.sum.done ? 'أتم' : 'لم يتم') + '</span></td></tr>';
+    }).join('');
+    var notDoneNames = cls.notDone.map(function (x) { return x.st.name; });
+    printDoc(
+      '<div class="rep-head"><h1>تقرير فصل سفينة وطني: من أتم ومن لم يتم</h1><div class="rep-meta">' + metaLine(setup) + '</div></div>' +
+      '<p class="rep-meta">أتم <b>' + cls.doneCount + '</b> من <b>' + cls.total + '</b> طالب دخلوا النظام • متوسط الإتقان: ' + cls.avg + '٪</p>' +
+      '<table><thead><tr><th>الطالب</th>' + ids.map(function (id) { return '<th>' + esc(MISSION_NAMES[id] || id) + '</th>'; }).join('') +
+      '<th>المكتملة</th><th>النجوم</th><th>الإتقان</th><th>آخر نشاط</th><th>الحالة</th></tr></thead><tbody>' +
+      (rows || '<tr><td class="empty">لا طلاب بعد</td></tr>') + '</tbody></table>' +
+      '<p class="rep-meta"><b>من لم يتموا بعد:</b> ' + esc(notDoneNames.join('، ') || 'لا أحد، ما شاء الله') + '</p>' +
+      '<p class="note">يشمل التقرير الطلاب الذين دخلوا النظام فعلًا؛ من لم يدخل أصلًا لا يعرفه النظام. البيانات من جهاز اللعب نفسه.</p>' +
+      signBlock(setup), 'landscape');
+  }
+
+  function printCertificate(x, setup, mid) {
+    var done = x.sum.rows.filter(function (r) { return r.status === 'completed'; });
+    var r = done.filter(function (d) { return d.id === mid; })[0] || done[done.length - 1];
+    var icons = MISSION_ICONS;
+    var q = new URLSearchParams({
+      school: setup.school || '', icon: icons[r.id] || '🧭', student: x.st.name || '',
+      stage: MISSION_NAMES[r.id] || r.id, curriculum: setup.curriculum || '', grade: setup.grade || '',
+      stars: String(Math.min(3, r.rec.stars || 0)), teacherTitle: setup.teacherTitle || '',
+      teacher: setup.teacher || '', principal: setup.principal || '',
+      kind: x.st.kind === 'girl' ? 'girl' : 'boy',
+      ts: String(r.rec.completedAt || r.rec.lastPlayedAt || Date.now())
+    });
+    window.open(new URL('certificate.html?' + q.toString(), location.href).href, '_blank');
+  }
+
+  var copyText = function (text, msgEl, ok) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { msgEl.textContent = ok; }, function () { msgEl.textContent = text; });
+    } else msgEl.textContent = text;
+  };
+  var unlock = function () {
+    if (checkPin($('pin').value)) {
+      try { sessionStorage.setItem('watani-teacher', '1'); } catch (e) {}
+      $('lock').classList.add('hidden'); $('portal').classList.remove('hidden'); render();
+    } else $('lockMsg').textContent = 'الرقم غير صحيح.';
+  };
+  $('unlock').onclick = unlock;
+  $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock(); });
+  try {
+    if (sessionStorage.getItem('watani-teacher') === '1') {
+      $('lock').classList.add('hidden'); $('portal').classList.remove('hidden'); render();
+    }
+  } catch (e) {}
+  $('saveSetup').onclick = function () {
+    var data = applySetup(load(), {
+      curriculum: $('fCurriculum').value.trim(), grade: $('fGrade').value.trim(), school: $('fSchool').value.trim(),
+      teacher: $('fTeacher').value.trim(), teacherTitle: $('fTitle').value, principal: $('fPrincipal').value.trim(), studentKind: $('fKind').value
+    });
+    save(data); render();
+    $('setupMsg').textContent = 'حُفظ الإعداد على هذا الجهاز، وسيظهر للطالب عند فتح اللعبة من الجهاز نفسه أو من رابط الانضمام.';
+  };
+  $('copyLink').onclick = function () {
+    var url = joinUrl(gameBase(), {
+      curriculum: $('fCurriculum').value, grade: $('fGrade').value, school: $('fSchool').value,
+      principal: $('fPrincipal').value, teacher: $('fTeacher').value, teacherTitle: $('fTitle').value, studentKind: $('fKind').value
+    });
+    copyText(url, $('setupMsg'), 'نُسخ رابط انضمام الطلاب مهيأً باسم المعلم والمدرسة والمدير والمنهج.');
+  };
+  $('reloadBtn').onclick = render;
+  $('copyExport').onclick = function () { copyText($('exportBox').value, $('importMsg'), 'نُسخ رمز التصدير.'); };
+  $('doImport').onclick = function () {
+    try { save(importCode($('importBox').value)); render(); $('importMsg').textContent = 'تم الاستيراد بنجاح.'; }
+    catch (e) { $('importMsg').textContent = 'الرمز غير صالح، لم يتغير شيء.'; }
+  };
+  $('wipe').onclick = function () {
+    if (!confirm('حذف إعداد النظام وتقدم كل الطلاب على هذا الجهاز نهائيًا؟')) return;
+    if (!confirm('تأكيد أخير: لا يمكن التراجع بعد الحذف.')) return;
+    localStorage.removeItem(KEY);
+    try { sessionStorage.removeItem('watani-teacher'); } catch (e) {}
+    render();
+    $('wipeMsg').textContent = 'حُذفت بيانات هذا الجهاز.';
+  };
+}
+</script>
+</body>
+</html>
