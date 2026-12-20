@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/utils.js';
 import { GEO } from './geo-data.js';
-import { PORT } from './layout.js';
+import { PORT, PADS } from './layout.js';
 import { grainTexture } from '../core/builder.js';
 import { PACK } from '../pack/config.js';
 
@@ -48,6 +48,12 @@ function rasterize() {
   const pr = Math.ceil(PORT.yardR / CELL);
   const pi = Math.round((PORT.x - X0) / CELL), pj = Math.round((PORT.z - Z0) / CELL);
   for (let j = -pr; j <= pr; j++) for (let i = -pr; i <= pr; i++) if (i * i + j * j <= pr * pr) lab[(pj + j) * N + pi + i] = sa;
+  // أرضيات المعالم: يابسة مضمونة
+  for (const P of PADS) {
+    const ci = COUNTRY_KEYS.indexOf(P.key), rr = Math.ceil((P.r + 5) / CELL);
+    const qi = Math.round((P.x - X0) / CELL), qj = Math.round((P.z - Z0) / CELL);
+    for (let j = -rr; j <= rr; j++) for (let i = -rr; i <= rr; i++) if (i * i + j * j <= rr * rr) lab[(qj + j) * N + qi + i] = ci;
+  }
   return lab;
 }
 
@@ -130,6 +136,10 @@ function rawHeight(x, z, k) {
   // تسطيح ساحة الميناء
   const dp = Math.hypot(x - PORT.x, z - PORT.z), wp = 1 - smoothstep(PORT.yardR - 4, PORT.yardR + 10, dp);
   if (wp > 0) h = h + (PORT.h - h) * wp;
+  for (const P of PADS) {
+    const dd = Math.hypot(x - P.x, z - P.z);
+    if (dd < P.r + 12) { const w = 1 - smoothstep(P.r * 0.8, P.r + 12, dd); h = h + (P.h - h) * w; }
+  }
   return h;
 }
 

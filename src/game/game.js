@@ -258,7 +258,7 @@ export class Game {
       o.rotation.z = Math.sin(t * 1.2 + o.userData.i) * 0.5;
       o.rotation.y += dt * 0.5;
       const dx = o.position.x - p.x, dz = o.position.z - p.z;
-      if (dx * dx + dz * dz < 36 && this.mode === 'free') {
+      if (dx * dx + dz * dz < 36 && this.mode === 'free' && (!this.player.isFalcon || p.y < 14)) {
         o.visible = false;
         if (!this.save.pearls.includes(o.userData.i)) this.save.pearls.push(o.userData.i);
         this.persist();
@@ -533,6 +533,16 @@ export class Game {
     if (this.frameN % 6 !== 0 && this._vt !== undefined) return this._vt;
     const ca = this.world.countryAt(p.x, p.z);
     let best = null;
+    if (this.player.isFalcon) { // الصقر يزور أي مدينة أو عاصمة يحلّق قريبًا منها
+      const all = [
+        ...GEO.cities.map((c) => ({ name: c.name, x: c.x, z: c.z, icon: c.kind === 'holy' ? '🕌' : c.kind === 'capital' ? '🏙️' : '🏘️', key: 'sa' })),
+        ...ISLANDS.filter((I) => I.id !== 'sa').map((I) => ({ name: I.capital.name, x: I.capital.x, z: I.capital.z, icon: I.icon, key: I.id, country: I.name })),
+      ];
+      let bd = 45;
+      if (p.y - Math.max(0, this.world.groundAt(p.x, p.z)) < 90) for (const c of all) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } }
+      this._vt = best;
+      return best;
+    }
     if (ca && !ca.land && ca.coast > -36) {
       const list = ca.key === 'sa'
         ? GEO.cities.map((c) => ({ name: c.name, x: c.x, z: c.z, icon: c.kind === 'holy' ? '🕌' : c.kind === 'capital' ? '🏙️' : '🏘️', key: 'sa' }))
@@ -563,6 +573,27 @@ export class Game {
     this.mode = 'free';
   }
 
+  /** التحول بين السفينة والصقر (زر 🦅 أو F). */
+  toggleFalcon() {
+    const pl = this.player;
+    if (pl.isFalcon) {
+      this.particles.burst(pl.pos.clone(), 0xc9a26b, 26, 4, 1, 0.5, 3);
+      pl.toShip();
+      this.audio.sfx.whoosh();
+      this.particles.burst(new THREE.Vector3(pl.pos.x, 3, pl.pos.z), 0xffffff, 30, 5, 1, 0.5, 3);
+      this.ui.toast('⛵ عدتَ إلى سفينتك', 'gold', 2.5);
+    } else {
+      pl.toFalcon();
+      this.audio.sfx.whoosh();
+      this.particles.burst(new THREE.Vector3(pl.pos.x, 4, pl.pos.z), 0xc9a26b, 40, 6, 1.2, 0.6, 3);
+      const touch = this.input.isTouch;
+      this.ui.toast(touch
+        ? '🦅 أصبحتَ صقرًا! ▲ للصعود و▼ للنزول، و⚡ للسرعة، و🦅 للعودة إلى السفينة'
+        : '🦅 أصبحتَ صقرًا! Space للصعود و C للنزول، و Shift أو ⚡ للسرعة، و F للعودة إلى السفينة', 'gold', 7);
+    }
+    this.ui.setForm(pl.isFalcon);
+  }
+
   showNextHint() {
     const next = this.nextStageId();
     if (next) this.ui.toast(`التالي: ${STAGE_INFO[next].full} — اتبع السهم الذهبي`, 'gold', 5);
@@ -586,7 +617,9 @@ export class Game {
       const s = STAGE_SITES[id], d = Math.hypot(p.x - s.x, p.z - s.z);
       if (d < bd) { bd = d; best = id; }
     }
-    if (best) {
+    if (best && this.player.isFalcon) {
+      this.ui.setPrompt('🦅 عُد إلى سفينتك لتبدأ المهمة', true);
+    } else if (best) {
       const info = STAGE_INFO[best];
       if (this.isUnlocked(best)) {
         const st = this.save.stars[best];
@@ -669,6 +702,7 @@ export class Game {
     for (const id in this.siteMarkers) { const g = this.siteMarkers[id]; if (g.visible) g.userData.m.userData.update(t); }
 
     if (this.mode === 'free') this.updateFree();
+    if (this.mode === 'free' && !ui.busy && !this.cine && input.take('fly')) this.toggleFalcon();
     if ((this.mode === 'free' || this.mode === 'stage') && !ui.busy && !this.cine) {
       if (input.take('pause')) this.openPause();
       else if (input.take('map')) this.openMap();
@@ -703,12 +737,13 @@ export class Game {
     }
     if (this.mode === 'free') {
       this.saveT += dt;
-      if (this.saveT > 6) { this.saveT = 0; const p = this.player.pos; this.save.pos = { x: +p.x.toFixed(1), z: +p.z.toFixed(1), yaw: +this.player.yaw.toFixed(2) }; this.persist(); }
+      if (this.saveT > 6) { this.saveT = 0; const p = this.player.isFalcon ? this.player.anchor : this.player.pos; this.save.pos = { x: +p.x.toFixed(1), z: +p.z.toFixed(1), yaw: +(this.player.isFalcon ? this.player.anchor.yaw : this.player.yaw).toFixed(2) }; this.persist(); }
     }
     const ca = this.frameN % 10 === 0 ? this.world.countryAt(this.player.pos.x, this.player.pos.z) : null;
     if (ca) this._coast = 1 - clamp(-ca.coast / 80, 0, 1);
     const coast = this._coast ?? 0.5;
-    this.audio.update(dt, { night: this.sky.night, coast: Math.max(0.5, coast), rain: this.sky.rain, high: 0 });
+    const pl = this.player, high = pl.isFalcon ? clamp((pl.pos.y - 4) / 50, 0, 1) + clamp(pl.speed / 85, 0, 1) : 0;
+    this.audio.update(dt, { night: this.sky.night, coast: Math.max(0.5, coast) * (1 - clamp(high, 0, 0.8)), rain: this.sky.rain, high });
 
     this.composer.render(dt);
     input.endFrame();

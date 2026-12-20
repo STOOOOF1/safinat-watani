@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as TR from './terrain.js';
 import { buildHeights, heightAt, buildTerrainMesh, buildWater, buildMapCanvas, countryAt } from './terrain.js';
 import { buildPort, buildLighthouse, buildSaudi, buildCapitals, buildCountryNames } from './props.js';
-import { ISLANDS, placeSites } from './layout.js';
+import { ISLANDS, placeSites, PADS } from './layout.js';
 import { People } from './people.js';
 import { clamp, lerp } from '../core/utils.js';
 import { nearFade } from '../engine/fx.js';
@@ -16,6 +16,9 @@ export class World {
     this.heightAt = heightAt;
     this.countryAt = countryAt;
     this.people = new People(this);
+    // حرم المعالم الكبرى: لا تُزرع فيه أشجار ولا تُبنى مبانٍ عامة
+    this.keepout = PADS.filter((p, i) => i < 6).map((p) => ({ x: p.x, z: p.z, r: p.r + 1 }));
+    { const h = TR.T.size / 2 - 30; this.bounds = { x0: TR.T.cx - h, x1: TR.T.cx + h, z0: TR.T.cz - h, z1: TR.T.cz + h }; }
 
     buildHeights(); placeSites(TR); progress(0.25);
     this.terrain = buildTerrainMesh(); scene.add(this.terrain); progress(0.45);

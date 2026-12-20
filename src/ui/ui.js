@@ -43,9 +43,15 @@ const TEMPLATE = `
   <div id="prompt" class="hide"></div>
   <div id="minimap" title="الخريطة"><canvas width="168" height="168"></canvas></div>
   <div id="toasts"></div>
+  <div id="modebar">
+    <button id="mb-fly" title="تحوّل إلى صقر (F)"><b>🦅</b><span>صقر</span></button>
+    <button id="mb-fast" title="سرعة (Shift)"><b>⚡</b><span>سرعة</span></button>
+  </div>
   <div id="touch" class="hide">
     <div id="joy"><i></i></div>
-    <button id="tb-act" aria-label="ابدأ">✋</button><button id="tb-run" aria-label="إسراع">⛵</button>
+    <button id="tb-act" aria-label="ابدأ">✋</button><button id="tb-run" aria-label="سرعة">⚡</button>
+    <button id="tb-fly" aria-label="صقر">🦅</button>
+    <button id="tb-jump" class="fo" aria-label="صعود">▲</button><button id="tb-down" class="fo" aria-label="نزول">▼</button>
   </div>
 </div>
 <div id="bannerwrap"></div>
@@ -100,9 +106,15 @@ export class UI {
       for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(event, release);
       window.addEventListener('blur', () => { pointer = null; });
     };
-    void hold;
+    hold('#tb-jump', 'jump');
+    hold('#tb-down', 'descend');
     tb('#tb-act', () => this.g.input.press('interact'));
-    tb('#tb-run', () => { this.g.input.sprintToggle = !this.g.input.sprintToggle; $('#tb-run').classList.toggle('on', this.g.input.sprintToggle); });
+    const fast = () => { const i = this.g.input; i.sprintToggle = !i.sprintToggle; for (const id of ['#tb-run', '#mb-fast']) $(id).classList.toggle('on', i.sprintToggle); this.g.audio.sfx.ui(); };
+    tb('#tb-run', fast);
+    $('#mb-fast').addEventListener('click', fast);
+    const fly = () => { if (this.g.mode === 'free' && !this.busy) this.g.input.press('fly'); else if (this.g.mode === 'stage') this.toast('الصقر متاح خارج المهام', 'bad', 2.5); };
+    tb('#tb-fly', fly);
+    $('#mb-fly').addEventListener('click', fly);
     window.addEventListener('keydown', (e) => {
       if (this.keyHandler && !(e.target && e.target.tagName === 'INPUT')) this.keyHandler(e);
     });
@@ -122,6 +134,15 @@ export class UI {
 
   // ───────────── HUD ─────────────
   showHud(on) { this.hud.classList.toggle('hide', !on); }
+  /** حالة أزرار الصقر: الشكل الحالي وأزرار الصعود والنزول. */
+  setForm(falcon) {
+    this.hud.classList.toggle('falcon', falcon);
+    for (const id of ['#tb-fly', '#mb-fly']) $(id).classList.toggle('on', falcon);
+    $('#mb-fly').title = falcon ? 'عودة إلى السفينة (F)' : 'تحوّل إلى صقر (F)';
+    $('#mb-fly span').textContent = falcon ? 'سفينة' : 'صقر';
+    $('#mb-fly b').textContent = falcon ? '⛵' : '🦅';
+    $('#tb-fly').textContent = falcon ? '⛵' : '🦅';
+  }
   setTouch() { this.hud.classList.add('touch'); $('#touch').classList.remove('hide'); }
   joy(on, x, y, dx, dy) {
     const j = $('#joy');
@@ -472,7 +493,8 @@ export class UI {
     return this.simple('كيف ألعب؟', `<ul class="howto">
       <li>وجّه السفينة بـ <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> أو الأسهم نحو الجهة التي تريدها على الشاشة، وأسرِع بـ <kbd>Shift</kbd>.</li>
       <li>اسحب الفأرة لتدير الكاميرا، وقرّب أو أبعد بالعجلة.</li>
-      <li>على الهاتف واللوحي: حرّك العصا يسار الشاشة لتوجيه السفينة، واسحب يمينها لتدير الكاميرا، وزر ⛵ للإسراع.</li>
+      <li>على الهاتف واللوحي: حرّك العصا يسار الشاشة لتوجيه السفينة، واسحب يمينها لتدير الكاميرا، وزر ⚡ للإسراع.</li>
+      <li>🦅 تحوّل إلى صقر بزر الصقر أو <kbd>F</kbd>: حلّق فوق الدول وتجوّل في العواصم والمدن. اصعد بـ <kbd>Space</kbd> أو ▲، وانزل بـ <kbd>C</kbd> أو ▼، وزر ⚡ (أو <kbd>Shift</kbd>) يجعله سريعًا جدًّا. اقترب من أي مدينة لتزورها، وعُد إلى سفينتك بالزر نفسه.</li>
       <li>اقترب من الشعاع الذهبي على الماء، ثم اضغط <kbd>E</kbd> أو زر ✋ أو الشريط الذهبي لتبدأ المهمة.</li>
       <li>${PACK.companionHelp}</li>
       <li>كل جزيرة دولة بشكلها الحقيقي. للمملكة ثلاث مهام ثم اختبار عند منارتها قرب جدة، وتضيء المنارة حين تُتمّها.</li>

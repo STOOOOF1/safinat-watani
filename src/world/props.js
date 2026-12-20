@@ -6,6 +6,7 @@ import { PORT, ISLANDS, WASAT, POI } from './layout.js';
 import { GEO } from './geo-data.js';
 import { countryAt } from './terrain.js';
 import { PACK } from '../pack/config.js';
+import { buildAqsa, buildHaram, buildNabawi, buildUmayyad, buildZayed, buildMuhammadAli, buildAdhamiya, mosqueStyled } from './mosques.js';
 
 const P = PACK.palette;
 
@@ -40,7 +41,10 @@ function coneTreeGeometry() { // أرز لبنان وأشجار الجبال
   for (let i = 0; i < 3; i++) b.cone(2.2 - i * 0.55, 2.2, i % 2 ? 0x2f6b3a : 0x285e33, 0, 2.2 + i * 1.3, 0, 8);
   return b.geometry();
 }
+/** هل النقطة داخل حرم معلم كبير (لا أشجار ولا مبانٍ عامة فيه)؟ */
+const kept = (world, x, z) => world.keepout.some((k) => Math.hypot(k.x - x, k.z - z) < k.r);
 export function plantPalms(world, spots, kind = 'palm') {
+  spots = spots.filter((sp) => !kept(world, sp.x, sp.z));
   if (!spots.length) return;
   const mat = addWind(MAT.flat.clone(), 3, 0.03);
   const mesh = new THREE.InstancedMesh(kind === 'palm' ? palmGeometry() : coneTreeGeometry(), mat, spots.length);
@@ -212,7 +216,7 @@ function cityBlocks(world, b, cx, cz, R, n, seed, style = 'white', avoid = []) {
   const cols = { najd: [0xc8a06e, 0xd2ae7c, 0xb98f5e], white: [0xf2ede2, 0xe7dfcf, 0xd9d0bd], modern: [0xcfdde4, 0xb9cdd8, 0xe6e1d4] }[style];
   for (let k = 0, t = 0; k < n && t < n * 8; t++) {
     const a = rnd() * 6.28, d = 3 + Math.sqrt(rnd()) * R, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-    if (avoid.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) continue;
+    if (avoid.some((p) => Math.hypot(p.x - x, p.z - z) < p.r) || kept(world, x, z)) continue;
     const tall = style === 'modern' && rnd() < 0.35;
     const w = tall ? 2.6 + rnd() * 1.8 : 2.4 + rnd() * 2.6, h = tall ? 9 + rnd() * 14 : 2.4 + rnd() * 3.2;
     // المبنى على أرض شبه مستوية فقط، وقاعدته عند أخفض زواياه
@@ -228,22 +232,25 @@ function cityBlocks(world, b, cx, cz, R, n, seed, style = 'white', avoid = []) {
     k++;
   }
 }
-function minaret(b, x, y, z, h = 12, c = 0xf4efe3) {
-  b.cyl(0.55, 0.7, h, c, x, y + h / 2, z, 8);
-  b.cyl(0.85, 0.85, 0.35, 0xd8cfb8, x, y + h * 0.78, z, 10);
-  b.cyl(0.45, 0.55, h * 0.14, c, x, y + h + h * 0.07, z, 8);
-  b.cone(0.5, 1.4, 0xd9b55a, x, y + h * 1.14 + 0.7, z, 8);
-}
-function mosque(b, x, y, z, s = 1, dome = 0xd9b55a) {
-  b.box(8 * s, 4 * s, 8 * s, 0xf1ebdd, x, y + 2 * s, z);
-  b.dome(2.8 * s, dome, x, y + 4 * s, z);
-  minaret(b, x + 4.6 * s, y, z - 4.6 * s, 11 * s);
-}
 function fort(b, x, y, z, s = 1, c = P.mud) {
   b.box(10 * s, 6 * s, 10 * s, c, x, y + 3 * s, z);
   for (const [sx, sz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { b.cyl(1.6 * s, 1.9 * s, 8.5 * s, 0xc59a68, x + sx * s, y + 4.25 * s, z + sz * s, 12); b.cyl(1.7 * s, 1.7 * s, 0.5 * s, 0xa77c4c, x + sx * s, y + 8.6 * s, z + sz * s, 12); }
   for (let k = -3; k <= 3; k++) { b.box(0.7 * s, 0.9 * s, 0.3 * s, 0xa77c4c, x + k * 1.3 * s, y + 6.4 * s, z - 5 * s); b.box(0.7 * s, 0.9 * s, 0.3 * s, 0xa77c4c, x + k * 1.3 * s, y + 6.4 * s, z + 5 * s); }
   b.box(2.2 * s, 3.6 * s, 0.4 * s, P.woodDark, x, y + 1.8 * s, z + 5.1 * s);
+}
+
+/** مسجد مدينة على أرض شبه مستوية فقط؛ يعيد منطقة التجنب أو null. */
+function cityMosque(world, x, z, s, style) {
+  const R = 7 * s;
+  if (kept(world, x, z)) return null;
+  let lo = Infinity, hi = -Infinity;
+  for (let a = 0; a < 6.28; a += 0.5) for (const r of [0, R * 0.5, R]) { const h = world.heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  if (lo < 0.6 || hi - lo > 2.2) return null;
+  const pb = new Builder();
+  pb.box(R * 2, hi - lo + 0.6, R * 2, 0xd8ccb0, x, (lo - 0.6 + hi) / 2, z);
+  world.scene.add(pb.mesh(MAT.flat));
+  const r = mosqueStyled(world, x, z, hi, s, style).r;
+  return { x, z, r };
 }
 
 // ───────────────────────── المملكة العربية السعودية ─────────────────────────
@@ -266,7 +273,9 @@ export function buildSaudi(world) {
     b.box(8, 1.2, 7, 0x8aa2ae, x, y + 0.6, z);
     world.colliders.push({ x, z, r: 5 });
     sign(world, 'برج المملكة', x, y + H + 4, z, { scale: 1.6 });
-    cityBlocks(world, b, riyadh.x + 4, riyadh.z + 4, 22, 34, 101, 'modern', [{ x, z, r: 6 }, { x: masmak.x, z: masmak.z, r: 9 }, { x: diriyah.x, z: diriyah.z, r: 9 }]);
+    const imt = cityMosque(world, masmak.x + 10, masmak.z + 2, 0.85, 'najd');
+    if (imt) sign(world, 'جامع الإمام تركي بن عبدالله', imt.x, gy(imt.x, imt.z) + 14, imt.z, { scale: 1.2, far: 160 });
+    cityBlocks(world, b, riyadh.x + 4, riyadh.z + 4, 22, 34, 101, 'modern', [{ x, z, r: 6 }, { x: masmak.x, z: masmak.z, r: 9 }, { x: diriyah.x, z: diriyah.z, r: 9 }, ...(imt ? [imt] : [])]);
     const my = gy(masmak.x, masmak.z);
     fort(b, masmak.x, my, masmak.z, 0.8);
     world.colliders.push({ x: masmak.x, z: masmak.z, hw: 5.5, hd: 5.5 });
@@ -284,12 +293,9 @@ export function buildSaudi(world) {
   // ── مكة المكرمة: المسجد الحرام والكعبة المشرفة وبرج الساعة
   {
     const { x, z } = POI.makkah, y = gy(x, z);
-    b.cyl(14, 14.4, 0.5, 0xf4f1ea, x, y + 0.1, z, 40); // صحن المطاف
-    for (let k = 0; k < 40; k++) { const a = (k / 40) * 6.28; b.box(1.6, 3.2, 1.2, 0xeee7d6, x + Math.cos(a) * 15.2, y + 1.6, z + Math.sin(a) * 15.2, -a); }
-    b.torus(15.2, 0.5, 0xe2d9c4, x, y + 3.3, z, Math.PI / 2, 40);
-    for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28 + 0.2; minaret(b, x + Math.cos(a) * 17.5, y, z + Math.sin(a) * 17.5, 13); }
+    const haram = buildHaram(world, x, z, y);
     // برج الساعة جنوب المسجد
-    const tx = x, tz = z + 27, ty = gy(tx, tz);
+    const tx = x, tz = z + 31, ty = gy(tx, tz);
     b.box(9, 14, 9, 0xd8cfbf, tx, ty + 7, tz);
     b.box(5, 30, 5, 0xe2d9c8, tx, ty + 15, tz);
     b.box(5.6, 5.6, 5.6, 0xcfc4ae, tx, ty + 30, tz);
@@ -302,14 +308,14 @@ export function buildSaudi(world) {
     b.torus(0.9, 0.18, 0xe8c35a, tx, ty + 43.6, tz, 0, 20, Math.PI * 1.4, 0, Math.PI * 0.3);
     world.colliders.push({ x: tx, z: tz, hw: 5, hd: 5 });
     sign(world, 'برج الساعة', tx, ty + 47, tz, { scale: 1.4 });
-    cityBlocks(world, b, x, z, 30, 28, 103, 'white', [{ x, z, r: 21 }, { x: tx, z: tz, r: 8 }, { x: PORT.x, z: PORT.z, r: 26 }]);
+    cityBlocks(world, b, x, z, 30, 28, 103, 'white', [{ x, z, r: haram.r + 2 }, { x: tx, z: tz, r: 8 }, { x: PORT.x, z: PORT.z, r: 26 }]);
     // الكعبة المشرفة
     const kt = kiswahTexture(true); kt.colorSpace = THREE.SRGBColorSpace;
     const km = new THREE.MeshStandardMaterial({ map: kt, roughness: 0.85 }), blk = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.9 });
     const kb = new THREE.Mesh(new THREE.BoxGeometry(3.6, 4.2, 3.2), [km, km, blk, blk, km, km]);
     kb.position.set(x, y + 2.45, z); kb.castShadow = true; world.scene.add(kb);
     world.colliders.push({ x, z, hw: 2.2, hd: 2 });
-    sign(world, 'المسجد الحرام — الكعبة المشرفة', x, y + 21, z, { scale: 1.8, color: '#0b5a31', far: 320 });
+    sign(world, 'المسجد الحرام — الكعبة المشرفة', x, y + 30, z, { scale: 1.8, color: '#0b5a31', far: 320 });
     // الطائفون حول الكعبة (عكس عقارب الساعة)
     for (let k = 0; k < 70; k++) {
       const r = 3.6 + (k % 7) * 1.25;
@@ -320,22 +326,12 @@ export function buildSaudi(world) {
   // ── المدينة المنورة: المسجد النبوي والقبة الخضراء
   {
     const { x, z } = POI.madinah, y = gy(x, z);
-    b.box(22, 0.4, 16, 0xf4f1ea, x, y + 0.2, z);
-    b.box(14, 4.6, 10, 0xeee5d0, x, y + 2.3, z + 1);
-    for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) b.dome(1.1, 0xd8cdb4, x + i * 2.6, y + 4.6, z + 1 + j * 2.8);
-    b.cyl(1.6, 1.6, 1.2, 0x2f8f4e, x - 5, y + 5.2, z - 3, 16);
-    b.dome(1.7, 0x2f9a52, x - 5, y + 5.8, z - 3, 1.35);
-    b.cyl(0.08, 0.08, 1.3, 0xe8c35a, x - 5, y + 8.7, z - 3, 6);
-    for (const [ox, oz] of [[-10, -7], [10, -7], [-10, 7], [10, 7], [0, -8], [0, 8]]) minaret(b, x + ox, y, z + oz, 14);
-    for (let i = -3; i <= 3; i++) for (const sz of [-5.6, 6.6]) { // مظلات الساحة
-      b.cyl(0.12, 0.12, 3, 0xe9e2d2, x + i * 2.8, y + 1.5, z + sz, 6);
-      b.cone(1.4, 0.7, 0xf6f2e6, x + i * 2.8, y + 3.2, z + sz, 8);
-    }
-    world.colliders.push({ x, z, hw: 11, hd: 8.5 });
-    sign(world, 'المسجد النبوي — المدينة المنورة', x, y + 21, z, { scale: 1.8, color: '#0b5a31', far: 320 });
-    cityBlocks(world, b, x, z, 26, 26, 104, 'white', [{ x, z, r: 14 }]);
-    world.people.crowd(x, z, 18, 34, 6);
-    plantPalms(world, scatter(world, x - 14, z + 18, 14, 18, 71, 1, 40));
+    const nab = buildNabawi(world, x, z, y);
+    sign(world, 'المسجد النبوي — المدينة المنورة', x, y + 28, z, { scale: 1.8, color: '#0b5a31', far: 320 });
+    cityBlocks(world, b, x, z, 30, 30, 104, 'white', [{ x, z, r: nab.r + 1 }]);
+    world.people.crowd(x, z + 19, 12, 30, 6);
+    world.people.crowd(x, z - 19, 10, 20, 16);
+    plantPalms(world, scatter(world, x - 14, z + 30, 12, 18, 71, 1, 40));
   }
 
   // ── مدن المملكة الأخرى: مبانٍ ولافتة وناس
@@ -344,7 +340,14 @@ export function buildSaudi(world) {
     if (['الرياض', 'مكة المكرمة', 'المدينة المنورة'].includes(c.name)) continue;
     const jed = c.name === 'جدة';
     const cx = jed ? c.x + 12 : c.x, cz = jed ? c.z + 22 : c.z;
-    cityBlocks(world, b, cx, cz, c.kind === 'major' ? 14 : 9, c.kind === 'major' ? 18 : 9, 200 + Math.round(c.x), styled[c.name] || 'white', [{ x: PORT.x, z: PORT.z, r: 24 }, { x: POI.makkah.x, z: POI.makkah.z, r: 21 }]);
+    const av = [{ x: PORT.x, z: PORT.z, r: 24 }, { x: POI.makkah.x, z: POI.makkah.z, r: 27 }];
+    if (jed) { // جدة: مدينتها هي الميناء وما حوله
+      sign(world, c.name, PORT.x + 6, PORT.h + 15, PORT.z + 14, { scale: 1.6, color: '#4a2a14', far: 240 });
+      continue;
+    }
+    const ms = cityMosque(world, cx + 3, cz - 3, 0.6, styled[c.name] === 'najd' ? 'najd' : 'gulf');
+    if (ms) av.push(ms);
+    cityBlocks(world, b, cx, cz, c.kind === 'major' ? 14 : 9, c.kind === 'major' ? 18 : 9, 200 + Math.round(c.x), styled[c.name] || 'white', av);
     sign(world, c.name, cx, gy(cx, cz) + 12, cz, { scale: 1.6, color: '#4a2a14', far: 240 });
     world.people.crowd(cx, cz, 10, c.kind === 'major' ? 12 : 6, Math.round(c.z));
   }
@@ -410,69 +413,80 @@ export function buildCapitals(world) {
     const avoid = [];
     // معلم مميز لكل عاصمة
     switch (c.key) {
-      case 'eg': { // أهرامات الجيزة غرب القاهرة
-        for (const [ox, oz, s] of [[-14, 4, 1], [-20, 9, 0.85], [-25, 13, 0.55]]) {
+      case 'eg': { // أهرامات الجيزة غرب القاهرة، وجامع محمد علي بالقلعة
+        for (const [ox, oz, s] of [[-17, 6, 1], [-23, 11, 0.85], [-28, 15, 0.55]]) {
           const px = x + ox, pz = z + oz, py = gy(px, pz);
           b.add(new THREE.ConeGeometry(7 * s, 9 * s, 4), 0xd9b77a, px, py + 4.5 * s, pz, 0, Math.PI / 4, 0);
           world.colliders.push({ x: px, z: pz, r: 5 * s });
         }
-        sign(world, 'أهرامات الجيزة', x - 19, gy(x - 19, z + 8) + 14, z + 8, { scale: 1.5, far: 260 });
-        mosque(b, x, y, z, 0.9);
-        avoid.push({ x: x - 19, z: z + 8, r: 14 }, { x, z, r: 7 });
+        sign(world, 'أهرامات الجيزة', x - 22, gy(x - 22, z + 10) + 14, z + 10, { scale: 1.5, far: 260 });
+        const ma = buildMuhammadAli(world, x + 2, z - 1, y);
+        sign(world, 'جامع محمد علي — قلعة صلاح الدين', x + 2, y + 25, z - 1, { scale: 1.3, color: '#0b5a31', far: 240 });
+        avoid.push({ x: x - 22, z: z + 10, r: 14 }, { x: x + 2, z: z - 1, r: ma.r });
         break;
       }
-      case 'ps': { // المسجد الأقصى وقبة الصخرة
-        b.box(16, 0.5, 12, 0xe7dfcd, x, y + 0.25, z);
-        b.cyl(2.8, 2.8, 3.2, 0x2f6fa8, x, y + 2.1, z - 2, 8);
-        b.cyl(1.7, 1.7, 1.2, 0x2f6fa8, x, y + 4.2, z - 2, 16);
-        b.dome(1.9, 0xe7b93c, x, y + 4.8, z - 2, 1.15);
-        b.box(6, 3.2, 3.2, 0xd8d0bc, x, y + 1.6, z + 4);
-        b.dome(1.4, 0x6c7378, x, y + 3.2, z + 3.2);
-        minaret(b, x + 7, y, z - 5, 10);
-        world.colliders.push({ x, z, hw: 8, hd: 6 });
-        sign(world, 'المسجد الأقصى وقبة الصخرة', x, y + 13, z, { scale: 1.5, color: '#0b5a31', far: 260 });
-        avoid.push({ x, z, r: 10 });
+      case 'ps': { // المسجد الأقصى المبارك
+        const aq = buildAqsa(world, x, z, y);
+        sign(world, 'المسجد الأقصى المبارك', x, y + 21, z + 2, { scale: 1.7, color: '#0b5a31', far: 300 });
+        sign(world, 'قبة الصخرة', aq.dome.x, aq.dome.y + 4, aq.dome.z, { scale: 1.2, far: 150 });
+        sign(world, 'المصلى القبلي', aq.qibli.x, y + 10, aq.qibli.z, { scale: 1.1, far: 120 });
+        avoid.push({ x, z, r: aq.r });
         break;
       }
-      case 'kw': { // أبراج الكويت
+      case 'kw': { // أبراج الكويت والمسجد الكبير
         for (const [ox, h, r] of [[0, 18, 2.2], [3.2, 13, 1.6], [-2.6, 9, 0]]) {
           b.cyl(0.25, 0.7, h, 0xe6e6e6, x + ox, y + h / 2, z + 6, 10);
           if (r) b.sphere(r, 0x2b7fa6, x + ox, y + h * 0.62, z + 6, 1, 1, 1, 16, 12);
         }
         world.colliders.push({ x, z: z + 6, r: 4 });
         sign(world, 'أبراج الكويت', x, y + 22, z + 6, { scale: 1.4, far: 220 });
-        avoid.push({ x, z: z + 6, r: 5 });
+        const gm = mosqueStyled(world, x - 3, z - 4, y, 0.7, 'gulf');
+        avoid.push({ x, z: z + 6, r: 5 }, { x: x - 3, z: z - 4, r: gm.r });
         break;
       }
-      case 'ae': { // جامع الشيخ زايد
-        b.box(12, 3, 9, 0xfbfbf8, x, y + 1.5, z);
-        b.dome(2.6, 0xffffff, x, y + 3, z, 1.2);
-        for (const ox of [-3.8, 3.8]) b.dome(1.3, 0xffffff, x + ox, y + 3, z, 1.1);
-        for (const [ox, oz] of [[-6, -4.5], [6, -4.5], [-6, 4.5], [6, 4.5]]) minaret(b, x + ox, y, z + oz, 11, 0xffffff);
-        world.colliders.push({ x, z, hw: 6.5, hd: 5 });
-        sign(world, 'جامع الشيخ زايد', x, y + 16, z, { scale: 1.4, far: 220 });
-        avoid.push({ x, z, r: 9 });
+      case 'ae': { // جامع الشيخ زايد الكبير
+        const zy = buildZayed(world, x, z, y);
+        sign(world, 'جامع الشيخ زايد الكبير', x, y + 26, z, { scale: 1.5, color: '#0b5a31', far: 260 });
+        avoid.push({ x, z, r: zy.r });
         break;
       }
-      case 'om': { const fy = gy(x + 6, z); fort(b, x + 6, fy, z, 0.7); world.colliders.push({ x: x + 6, z, hw: 4.5, hd: 4.5 }); mosque(b, x - 6, y, z + 4, 0.7); avoid.push({ x: x + 6, z, r: 8 }, { x: x - 6, z: z + 4, r: 6 }); break; }
-      case 'ye': for (let k = 0; k < 7; k++) { // بيوت صنعاء البرجية
-        const hx = x - 7 + (k % 4) * 4, hz = z - 3 + Math.floor(k / 4) * 5, hy = gy(hx, hz), h = 6 + (k % 3) * 2;
+      case 'om': { const fy = gy(x + 7, z); fort(b, x + 7, fy, z, 0.7); world.colliders.push({ x: x + 7, z, hw: 4.5, hd: 4.5 });
+        const sq = mosqueStyled(world, x - 3, z + 2, y, 0.75, 'gold');
+        sign(world, 'جامع السلطان قابوس', x - 3, y + 16, z + 2, { scale: 1.2, far: 200 });
+        avoid.push({ x: x + 7, z, r: 8 }, { x: x - 3, z: z + 2, r: sq.r }); break; }
+      case 'ye': { for (let k = 0; k < 7; k++) { // بيوت صنعاء البرجية
+        const hx = x - 9 + (k % 4) * 4, hz = z + 4 + Math.floor(k / 4) * 5, hy = gy(hx, hz), h = 6 + (k % 3) * 2;
         b.box(3, h, 3, 0x8a5a3a, hx, hy + h / 2, hz);
         for (let s = 1; s < h / 1.6; s++) b.box(3.1, 0.18, 3.1, 0xf4efe3, hx, hy + s * 1.6, hz);
         world.colliders.push({ x: hx, z: hz, r: 2.2 });
-      } avoid.push({ x, z, r: 9 }); break;
+      }
+        const gm = mosqueStyled(world, x + 3, z - 4, y, 0.7, 'najd');
+        sign(world, 'الجامع الكبير بصنعاء', x + 3, y + 14, z - 4, { scale: 1.1, far: 180 });
+        avoid.push({ x, z: z + 6, r: 9 }, { x: x + 3, z: z - 4, r: gm.r }); break; }
       case 'sy': { // الجامع الأموي
-        b.box(14, 4, 7, 0xe2d6bd, x, y + 2, z); b.dome(2.2, 0x8a8f95, x, y + 4, z);
-        for (const ox of [-6.5, 6.5]) minaret(b, x + ox, y, z - 3, 12);
-        world.colliders.push({ x, z, hw: 7.5, hd: 4 });
-        sign(world, 'الجامع الأموي', x, y + 16, z, { scale: 1.3, far: 200 });
-        avoid.push({ x, z, r: 9 });
+        const um = buildUmayyad(world, x, z, y);
+        sign(world, 'الجامع الأموي', x, y + 20, z, { scale: 1.4, color: '#0b5a31', far: 240 });
+        avoid.push({ x, z, r: um.r });
         break;
       }
-      case 'jo': for (let k = 0; k < 6; k++) b.cyl(0.45, 0.5, 6, 0xd7c49f, x - 5 + k * 1.8, gy(x - 5 + k * 1.8, z + 7) + 3, z + 7, 10); // أعمدة جبل القلعة
-        sign(world, 'جبل القلعة', x, y + 10, z + 7, { scale: 1.2, far: 180 }); avoid.push({ x, z: z + 7, r: 7 }); break;
-      case 'iq': mosque(b, x, y, z, 1, 0xe7b93c); world.colliders.push({ x, z, hw: 4.5, hd: 4.5 }); avoid.push({ x, z, r: 8 }); break;
-      default: mosque(b, x, y, z, small ? 0.6 : 0.8); world.colliders.push({ x, z, hw: 3.5, hd: 3.5 }); avoid.push({ x, z, r: 6 });
+      case 'jo': { for (let k = 0; k < 6; k++) b.cyl(0.45, 0.5, 6, 0xd7c49f, x - 5 + k * 1.8, gy(x - 5 + k * 1.8, z + 7) + 3, z + 7, 10); // أعمدة جبل القلعة
+        sign(world, 'جبل القلعة', x, y + 10, z + 7, { scale: 1.2, far: 180 });
+        const ka = mosqueStyled(world, x + 1, z - 4, y, 0.7, 'blue');
+        sign(world, 'مسجد الملك عبدالله الأول', x + 1, y + 15, z - 4, { scale: 1.1, far: 180 });
+        avoid.push({ x, z: z + 7, r: 7 }, { x: x + 1, z: z - 4, r: ka.r }); break; }
+      case 'iq': { const ad = buildAdhamiya(world, x, z, y);
+        sign(world, 'جامع الإمام الأعظم', x, y + 17, z, { scale: 1.2, far: 200 });
+        avoid.push({ x, z, r: ad.r }); break; }
+      case 'lb': { const am = mosqueStyled(world, x, z, y, 0.65, 'ottoman');
+        sign(world, 'جامع محمد الأمين', x, y + 15, z, { scale: 1.1, far: 180 });
+        avoid.push({ x, z, r: am.r }); break; }
+      case 'bh': { const fa = mosqueStyled(world, x, z, y, 0.65, 'gulf');
+        sign(world, 'جامع الفاتح', x, y + 15, z, { scale: 1.1, far: 180 });
+        avoid.push({ x, z, r: fa.r }); break; }
+      case 'qa': { const qm = mosqueStyled(world, x, z, y, 0.65, 'najd');
+        sign(world, 'جامع الإمام محمد بن عبدالوهاب', x, y + 15, z, { scale: 1.1, far: 180 });
+        avoid.push({ x, z, r: qm.r }); break; }
+      default: { const dm = mosqueStyled(world, x, z, y, small ? 0.6 : 0.8, 'gulf'); avoid.push({ x, z, r: dm.r }); }
     }
     cityBlocks(world, b, x, z, small ? 10 : 16, small ? 12 : 20, 500 + Math.round(x), style, avoid);
     sign(world, `${name}\nعاصمة ${c.name}`, x, y + 24, z, { scale: 2.1, color: '#7a3a1c', far: 330 });

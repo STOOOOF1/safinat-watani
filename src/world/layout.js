@@ -8,6 +8,19 @@ const J = GEO.poi.jeddah;
 export const PORT = { x: J.x + 2, z: J.z - 20, yardR: 22, h: 2.2, rot: Math.PI / 2, pierLen: 40 };
 PORT.dock = { x: PORT.x - (PORT.yardR + PORT.pierLen + 6), z: PORT.z };
 
+/**
+ * أرضيات مستوية تحت المعالم الكبرى (تُسطَّح التضاريس عندها، وتصبح يابسة إن كانت على الشاطئ).
+ * key: الدولة صاحبة الأرض، r: نصف القطر، h: الارتفاع.
+ */
+const CAP = Object.fromEntries(GEO.countries.map((c) => [c.key, c.capital]));
+const PAD_SPEC = [
+  ['sa', GEO.poi.makkah, 25, 9], ['sa', GEO.poi.madinah, 20, 5.6],
+  ['ps', CAP.ps, 16, 5], ['sy', CAP.sy, 13, 3], ['ae', CAP.ae, 14, 1.6], ['eg', CAP.eg, 14, 2.4],
+  ['iq', CAP.iq, 10, 2.4], ['qa', CAP.qa, 9, 1.6], ['bh', CAP.bh, 8, 1.5], ['kw', CAP.kw, 10, 1.6],
+  ['lb', CAP.lb, 8, 1.8], ['om', CAP.om, 10, 1.8], ['jo', CAP.jo, 10, 5.5], ['ye', CAP.ye, 11, 21],
+];
+export const PADS = PAD_SPEC.map(([key, p, r, h]) => ({ key, x: p.x, z: p.z, r, h }));
+
 /** أيقونات الدول ومعالمها المعروفة. */
 const ICON = { sa: '🕋', ye: '🏔️', om: '🏰', ae: '🏙️', qa: '🏟️', bh: '🌊', kw: '🗼', iq: '🌴', sy: '🕌', lb: '🌲', jo: '🏛️', ps: '🕌', eg: '🔺' };
 
